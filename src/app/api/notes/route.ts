@@ -102,9 +102,25 @@ export async function POST(req: NextRequest) {
       dueDate = null,
     } = body;
 
-    if (!title || !formattedContent) {
+    const safeTitle =
+      typeof title === "string" && title.trim().length > 0
+        ? title.trim()
+        : typeof formattedContent === "string" && formattedContent.trim().length > 0
+          ? formattedContent.trim().slice(0, 45)
+          : "Catatan Operasional";
+
+    const safeFormattedContent =
+      typeof formattedContent === "string" && formattedContent.trim().length > 0
+        ? formattedContent.trim()
+        : typeof rawTranscript === "string" && rawTranscript.trim().length > 0
+          ? rawTranscript.trim()
+          : typeof title === "string" && title.trim().length > 0
+            ? title.trim()
+            : "";
+
+    if (!safeFormattedContent) {
       return NextResponse.json(
-        { error: "Title and formattedContent are required" },
+        { error: "Judul dan isi catatan wajib diisi." },
         { status: 400 }
       );
     }
@@ -115,9 +131,9 @@ export async function POST(req: NextRequest) {
     const newNote = {
       id,
       categoryId: categoryId || null,
-      title: title.trim(),
+      title: safeTitle,
       rawTranscript: rawTranscript || null,
-      formattedContent: formattedContent.trim(),
+      formattedContent: safeFormattedContent,
       status: (status as "open" | "in_progress" | "done") || "open",
       priority: (priority as "normal" | "high") || "normal",
       progress: Math.min(100, Math.max(0, Number(progress) || 0)),

@@ -1,4 +1,4 @@
-const CACHE_NAME = "elingno-v2";
+const CACHE_NAME = "elingno-v3";
 const OFFLINE_URLS = [
   "/",
   "/manifest.json",
@@ -32,22 +32,40 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  // Let API requests bypass standard static cache so dynamic data is always fresh,
-  // while offline requests fallback gracefully
-  if (event.request.url.includes("/api/")) {
+  // Always let API requests go directly to network
+  if (event.request.url.includes("/api/") || event.request.method !== "GET") {
     return;
   }
 
+  // Network-first for HTML page navigations so new deployments appear immediately on iPhone/Android,
+  // falling back to offline cache when factory signal drops
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkRes) => {
+          const copy = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put("/", copy)).catch(() => {});
+          return networkRes;
+        })
+        .catch(() => caches.match(event.request).then((c) => c || caches.match("/")))
+    );
+    return;
+  }
+
+  // Stale-while-revalidate / cache fallback for static assets & icons
   event.respondWith(
     caches.match(event.request).then((cached) => {
-      return (
-        cached ||
-        fetch(event.request).catch(() => {
-          if (event.request.mode === "navigate") {
-            return caches.match("/");
+      const networkFetch = fetch(event.request)
+        .then((res) => {
+          if (res && res.status === 200 && event.request.url.startsWith(self.location.origin)) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
           }
+          return res;
         })
-      );
+        .catch(() => cached);
+
+      return cached || networkFetch;
     })
   );
 });

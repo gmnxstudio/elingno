@@ -1,6 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI, SchemaType, type GenerationConfig } from "@google/generative-ai";
 import { getCategoriesSafe } from "@/db";
+import { getServerEnv } from "@/lib/serverEnv";
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(bytes).toString("base64");
+  }
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function normalizeAudioMime(rawType: string, fileName?: string): string {
+  const lower = (rawType || "").split(";")[0].trim().toLowerCase();
+  const ext = (fileName || "").toLowerCase();
+  if (lower.includes("mp4") || lower.includes("m4a") || ext.endsWith(".mp4") || ext.endsWith(".m4a")) {
+    return "audio/mp4";
+  }
+  if (lower.includes("aac") || ext.endsWith(".aac")) return "audio/aac";
+  if (lower.includes("ogg") || ext.endsWith(".ogg")) return "audio/ogg";
+  if (lower.includes("wav") || ext.endsWith(".wav")) return "audio/wav";
+  if (lower.startsWith("audio/")) return lower;
+  return "audio/webm";
+}
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: NodeJS.Timeout;
@@ -13,13 +40,24 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 export async function POST(req: NextRequest) {
   const startTime = Date.now();
   try {
+    const contentType = req.headers.get("content-type") || "";
+    if (!contentType.includes("multipart/form-data")) {
+      return NextResponse.json(
+        { error: "Format request harus multipart/form-data dengan lampiran audio." },
+        { status: 400 }
+      );
+    }
+
     const formData = await req.formData();
     const audio = formData.get("audio");
     const currentDateISO = (formData.get("currentDateISO") as string) || new Date().toISOString();
     const timezoneOffset = (formData.get("timezoneOffset") as string) || "+07:00";
 
-    if (!audio || !(audio instanceof Blob)) {
-      return NextResponse.json({ error: "Missing or invalid audio file" }, { status: 400 });
+    if (!audio || !(audio instanceof Blob) || audio.size === 0) {
+      return NextResponse.json(
+        { error: "File rekaman suara kosong atau terlalu singkat. Silakan rekam ulang minimal 1 detik." },
+        { status: 400 }
+      );
     }
 
     // 1. Fetch available categories safely and quickly
@@ -30,10 +68,7 @@ export async function POST(req: NextRequest) {
       keywords: c.keywords,
     }));
 
-    const geminiApiKey = (process.env.GEMINI_API_KEY || "")
-      .trim()
-      .replace(/^["']+|["']+$/g, "")
-      .trim();
+    const geminiApiKey = getServerEnv("GEMINI_API_KEY");
 
     // Graceful fallback for local dev when GEMINI_API_KEY is not yet supplied
     if (!geminiApiKey) {
@@ -53,10 +88,9 @@ export async function POST(req: NextRequest) {
 
     // 2. Prepare audio buffer & base64
     const audioBuffer = await audio.arrayBuffer();
-    const base64Audio = Buffer.from(audioBuffer).toString("base64");
-    // Normalize mimeType (strip codecs e.g. audio/webm;codecs=opus -> audio/webm)
-    let rawMime = audio.type || "audio/webm";
-    const cleanMime = rawMime.split(";")[0].trim() || "audio/webm";
+    const base64Audio = arrayBufferToBase64(audioBuffer);
+    const fileName = "name" in audio && typeof audio.name === "string" ? audio.name : "";
+    const cleanMime = normalizeAudioMime(audio.type, fileName);
 
     // 3. Initialize Gemini
     const genAI = new GoogleGenerativeAI(geminiApiKey);
@@ -162,7 +196,11 @@ Analisis audio rekaman suara operasional terlampir dan berikan output JSON terst
       throw lastError || new Error("Gemini API service unavailable");
     }
 
-    const responseText = result.response.text();
+    const responseText = result.response
+      .text()
+      .replace(/^```json\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
     const parsed = JSON.parse(responseText);
     const totalMs = Date.now() - startTime;
     console.log(`[VoicePipeline] Successfully processed audio with ${successfulModel} in ${totalMs}ms`);

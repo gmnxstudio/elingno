@@ -35,6 +35,7 @@ interface HomeScreenProps {
   onToggleNoteStatus: (note: NoteItem) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
+  hasTopBanner?: boolean;
 }
 
 export function HomeScreen({
@@ -48,6 +49,7 @@ export function HomeScreen({
   onToggleNoteStatus,
   searchQuery,
   onSearchChange,
+  hasTopBanner = false,
 }: HomeScreenProps) {
   const activeTasksRef = useRef<HTMLDivElement | null>(null);
 
@@ -69,42 +71,48 @@ export function HomeScreen({
 
   return (
     <div className="w-full pb-32 space-y-6">
-      {/* Top Bar */}
-      <header className="px-5 pt-4 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+      {/* Top Bar (respects iPhone 13 status bar & notch safe area) */}
+      <header
+        className={`px-5 ${
+          hasTopBanner ? "pt-3" : "safe-pt-header"
+        } flex items-center justify-between gap-2`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
           {/* Logo Badge */}
           <img
             src="/icons/icon-192x192.png"
             alt="Logo Elingno"
-            width={36}
-            height={36}
-            className="w-9 h-9 rounded-xl object-contain shadow-sm flex-shrink-0"
+            width={40}
+            height={40}
+            className="w-10 h-10 rounded-xl object-contain shadow-sm flex-shrink-0"
           />
-          <div>
-            <h1 className="text-xl font-extrabold text-charcoal tracking-tightDisplay leading-none">
+          <div className="min-w-0">
+            <h1 className="text-xl font-extrabold text-charcoal tracking-tightDisplay leading-none truncate">
               Elingno
             </h1>
-            <p className="text-[10px] font-bold text-charcoal/50 uppercase tracking-wide">
+            <p className="text-[10px] font-bold text-charcoal/50 uppercase tracking-wide mt-0.5 truncate">
               Catatan & Pengingat Pabrik
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {/* Category Gear */}
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {/* Category Gear (44x44px Apple HIG minimum touch target) */}
           <button
             onClick={onOpenCategoriesManager}
-            className="w-10 h-10 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal flex items-center justify-center transition-colors shadow-sm"
+            className="w-11 h-11 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal flex items-center justify-center transition-colors shadow-sm active:scale-95"
             title="Kelola Divisi"
+            aria-label="Kelola Divisi Operasional"
           >
             <Settings className="w-4 h-4 text-charcoal/80" />
           </button>
 
-          {/* Notification Bell */}
+          {/* Notification Bell (44x44px Apple HIG minimum touch target) */}
           <button
             onClick={onOpenNotifications}
-            className="relative w-10 h-10 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal flex items-center justify-center transition-colors shadow-sm"
+            className="relative w-11 h-11 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal flex items-center justify-center transition-colors shadow-sm active:scale-95"
             title="Pengingat & Notifikasi"
+            aria-label="Pengingat & Notifikasi"
           >
             <Bell className="w-4 h-4 text-charcoal/80" />
             {activeNotesCount > 0 && (

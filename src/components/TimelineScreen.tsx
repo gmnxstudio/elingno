@@ -15,9 +15,14 @@ interface NoteItem extends Note {
 interface TimelineScreenProps {
   notes: NoteItem[];
   onSelectNote: (noteId: string) => void;
+  hasTopBanner?: boolean;
 }
 
-export function TimelineScreen({ notes, onSelectNote }: TimelineScreenProps) {
+export function TimelineScreen({
+  notes,
+  onSelectNote,
+  hasTopBanner = false,
+}: TimelineScreenProps) {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [currentTimeMinutes, setCurrentTimeMinutes] = useState<number>(0);
 
@@ -85,8 +90,12 @@ export function TimelineScreen({ notes, onSelectNote }: TimelineScreenProps) {
 
   return (
     <div className="w-full pb-32">
-      {/* Curved Dark Header (#223309, rounded-b-[36px]) */}
-      <header className="bg-olive text-white pt-6 pb-7 px-5 rounded-b-[36px] shadow-tactileCard space-y-4">
+      {/* Curved Dark Header (#223309, rounded-b-[36px], iPhone 13 safe-area aware) */}
+      <header
+        className={`bg-olive text-white ${
+          hasTopBanner ? "pt-5" : "safe-pt-timeline"
+        } pb-7 px-5 rounded-b-[36px] shadow-tactileCard space-y-4`}
+      >
         <div className="flex items-center justify-between">
           <div>
             <div className="text-xl font-extrabold tracking-tight text-white flex items-center gap-1.5 cursor-pointer">

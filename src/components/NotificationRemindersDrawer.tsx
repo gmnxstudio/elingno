@@ -36,7 +36,21 @@ export function NotificationRemindersDrawer({
       }
 
       const registration = await navigator.serviceWorker.ready;
-      const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+      let vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
+
+      if (!vapidKey) {
+        try {
+          const keyRes = await fetch("/api/push/subscribe");
+          if (keyRes.ok) {
+            const keyData = await keyRes.json();
+            if (keyData?.publicKey) {
+              vapidKey = keyData.publicKey;
+            }
+          }
+        } catch {
+          // Ignore runtime key lookup failure
+        }
+      }
 
       if (!vapidKey) {
         setPushEnabled(true);
@@ -118,7 +132,7 @@ export function NotificationRemindersDrawer({
           animate={{ y: 0 }}
           exit={{ y: "100%" }}
           transition={{ type: "spring", damping: 28, stiffness: 300 }}
-          className="relative w-full max-w-lg bg-[#FAF9F5] rounded-t-[36px] shadow-tactileElevated overflow-hidden max-h-[88vh] flex flex-col z-10"
+          className="relative w-full max-w-lg bg-[#FAF9F5] rounded-t-[36px] shadow-tactileElevated overflow-hidden safe-sheet-max-h flex flex-col z-10"
         >
           {/* Grab Handle */}
           <div className="w-full flex items-center justify-center pt-3 pb-2">
@@ -203,7 +217,7 @@ export function NotificationRemindersDrawer({
           </div>
 
           {/* List */}
-          <div className="p-6 overflow-y-auto flex-1 space-y-2.5">
+          <div className="p-6 safe-pb-sheet overflow-y-auto flex-1 space-y-2.5">
             {filteredNotes.length > 0 ? (
               filteredNotes.map((n) => (
                 <div

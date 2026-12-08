@@ -93,7 +93,7 @@ export function MobileMicPermissionPrompt({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-charcoal/50 backdrop-blur-xs">
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center px-4 pt-4 safe-pb-sheet bg-charcoal/50 backdrop-blur-xs">
         <motion.div
           initial={{ opacity: 0, y: 40, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}

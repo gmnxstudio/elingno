@@ -44,7 +44,7 @@ export function FloatingActionDock({
   };
 
   return (
-    <div className="fixed bottom-6 inset-x-0 z-40 flex items-center justify-center px-4 pointer-events-none">
+    <div className="fixed safe-bottom-dock inset-x-0 z-40 flex items-center justify-center px-4 pointer-events-none">
       <div className="pointer-events-auto flex items-center gap-3 px-3 py-2 rounded-full bg-[#E5E4DE]/90 backdrop-blur-md border border-white/60 shadow-tactileElevated">
         {/* Tab 1: Home / Divisions */}
         <button

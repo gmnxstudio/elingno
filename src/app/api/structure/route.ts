@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI, SchemaType, type GenerationConfig } from "@google/generative-ai";
 import { getCategoriesSafe } from "@/db";
+import { getServerEnv } from "@/lib/serverEnv";
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: NodeJS.Timeout;
@@ -28,10 +29,7 @@ export async function POST(req: NextRequest) {
       keywords: c.keywords,
     }));
 
-    const geminiApiKey = (process.env.GEMINI_API_KEY || "")
-      .trim()
-      .replace(/^["']+|["']+$/g, "")
-      .trim();
+    const geminiApiKey = getServerEnv("GEMINI_API_KEY");
 
     // Fallback if GEMINI_API_KEY is not configured yet
     if (!geminiApiKey) {
@@ -149,7 +147,11 @@ Transkrip Suara:
       throw lastError || new Error("Gemini API service unavailable");
     }
 
-    const responseText = result.response.text();
+    const responseText = result.response
+      .text()
+      .replace(/^```json\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
     const parsed = JSON.parse(responseText);
     const totalMs = Date.now() - startTime;
 

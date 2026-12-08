@@ -164,6 +164,11 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
       const { blob, durationMs, mimeType } = await voiceRecorder.stop();
       setIsVoiceUpdateActive(false);
 
+      if (!blob || blob.size < 100) {
+        setVoiceErrorMsg("Rekaman terlalu singkat. Silakan bicara minimal 1 detik.");
+        return;
+      }
+
       if (typeof navigator !== "undefined" && !navigator.onLine && note) {
         await enqueueAudio(blob, durationMs, note.id);
         setVoiceErrorMsg(
@@ -246,7 +251,7 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
           animate={{ y: 0 }}
           exit={{ y: "100%" }}
           transition={{ type: "spring", damping: 28, stiffness: 300 }}
-          className="relative w-full max-w-lg bg-[#FAF9F5] rounded-t-[34px] shadow-tactileElevated overflow-hidden max-h-[92vh] flex flex-col z-10"
+          className="relative w-full max-w-lg bg-[#FAF9F5] rounded-t-[34px] shadow-tactileElevated overflow-hidden safe-sheet-max-h flex flex-col z-10"
         >
           {/* Grab Handle */}
           <div className="w-full flex items-center justify-center pt-3 pb-2">
@@ -476,7 +481,7 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
                   </div>
                 </div>
               )}
-              <div className="p-4 flex items-center gap-2">
+              <div className="px-4 pt-3 safe-pb-bar flex items-center gap-2">
               {isVoiceUpdateActive ? (
                 <div className="flex-1 flex items-center justify-between bg-charcoal text-lime px-4 py-2.5 rounded-full">
                   <span className="text-xs font-bold flex items-center gap-2">

@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, ensureSchema } from "@/db";
 import { pushSubscriptions } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { getServerEnv } from "@/lib/serverEnv";
+
+export async function GET() {
+  const publicKey =
+    getServerEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY") || getServerEnv("VAPID_PUBLIC_KEY");
+  return NextResponse.json({ publicKey: publicKey || null });
+}
 
 export async function POST(req: NextRequest) {
   try {

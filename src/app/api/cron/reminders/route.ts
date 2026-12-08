@@ -3,13 +3,14 @@ import { db, ensureSchema } from "@/db";
 import { notes, pushSubscriptions } from "@/db/schema";
 import { eq, ne, lte, and } from "drizzle-orm";
 import webPush from "web-push";
+import { getServerEnv } from "@/lib/serverEnv";
 
 export async function GET(req: NextRequest) {
   try {
     await ensureSchema();
 
     const authHeader = req.headers.get("authorization");
-    const cronSecret = process.env.CRON_SECRET || "elingno-cron-secret-key-321";
+    const cronSecret = getServerEnv("CRON_SECRET") || "elingno-cron-secret-key-321";
 
     if (!authHeader || authHeader !== `Bearer ${cronSecret}`) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -38,9 +39,10 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-    const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY;
-    const vapidSubject = process.env.VAPID_SUBJECT || "mailto:operations@elingno.local";
+    const vapidPublicKey =
+      getServerEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY") || getServerEnv("VAPID_PUBLIC_KEY");
+    const vapidPrivateKey = getServerEnv("VAPID_PRIVATE_KEY");
+    const vapidSubject = getServerEnv("VAPID_SUBJECT") || "mailto:operations@elingno.local";
 
     const subs = await db.select().from(pushSubscriptions);
 
@@ -54,7 +56,7 @@ export async function GET(req: NextRequest) {
           title: "Elingno — Pengingat Tugas",
           body: `Batas waktu: ${note.title}. Segera tindak lanjuti operasional.`,
           icon: "/icons/icon-192x192.png",
-          badge: "/icons/icon-72x72.png",
+          badge: "/favicon-96x96.png",
           data: {
             url: `/?noteId=${note.id}`,
             noteId: note.id,

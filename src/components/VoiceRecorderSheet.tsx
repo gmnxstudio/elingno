@@ -188,6 +188,12 @@ export function VoiceRecorderSheet({
       setIsRecording(false);
       setIsPaused(false);
 
+      if (!blob || blob.size < 100) {
+        setIsProcessing(false);
+        setErrorMsg("Rekaman terlalu singkat. Silakan bicara minimal 1 detik.");
+        return;
+      }
+
       // Check if browser is offline
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         await enqueueAudio(blob, finalDuration);
@@ -209,7 +215,10 @@ export function VoiceRecorderSheet({
       });
 
       if (!processRes.ok) {
-        throw new Error("Gagal memproses suara dengan Gemini AI. Coba lagi.");
+        const errPayload = await processRes.json().catch(() => null);
+        throw new Error(
+          errPayload?.error || "Gagal memproses suara dengan Gemini AI. Coba lagi."
+        );
       }
 
       const structured = await processRes.json();
@@ -274,7 +283,8 @@ export function VoiceRecorderSheet({
       });
 
       if (!res.ok) {
-        throw new Error("Gagal menyimpan catatan.");
+        const errPayload = await res.json().catch(() => null);
+        throw new Error(errPayload?.error || "Gagal menyimpan catatan.");
       }
 
       onNoteCreated();
@@ -315,7 +325,7 @@ export function VoiceRecorderSheet({
           animate={{ y: 0 }}
           exit={{ y: "100%" }}
           transition={{ type: "spring", damping: 28, stiffness: 300 }}
-          className="relative w-full max-w-lg bg-[#FAF9F5] rounded-t-[34px] shadow-tactileElevated overflow-hidden max-h-[92vh] flex flex-col z-10"
+          className="relative w-full max-w-lg bg-[#FAF9F5] rounded-t-[34px] shadow-tactileElevated overflow-hidden safe-sheet-max-h flex flex-col z-10"
         >
           {/* Grab Handle */}
           <div className="w-full flex items-center justify-center pt-3 pb-2">
@@ -372,7 +382,7 @@ export function VoiceRecorderSheet({
           </div>
 
           {/* Drawer Body */}
-          <div className="p-6 overflow-y-auto flex-1 flex flex-col">
+          <div className="p-6 safe-pb-sheet overflow-y-auto flex-1 flex flex-col">
             {errorMsg && (
               <div className="mb-4 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-sm flex items-start gap-2.5">
                 <AlertCircle className="w-5 h-5 flex-shrink-0 text-red-600 mt-0.5" />

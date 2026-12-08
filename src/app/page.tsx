@@ -99,52 +99,71 @@ export default function Page() {
         if (!item.id) continue;
         await updateAudioStatus(item.id, "processing");
 
-        // 1. Single Unified Gemini 2.5 Flash Multimodal Processing
-        const ext = getAudioFileExtension(item.blob.type);
-        const formData = new FormData();
-        formData.append("audio", item.blob, `offline-voice.${ext}`);
-        formData.append("currentDateISO", new Date().toISOString());
-        formData.append("timezoneOffset", "+07:00");
+        try {
+          // 1. Single Unified Gemini Multimodal Processing
+          const ext = getAudioFileExtension(item.blob.type);
+          const formData = new FormData();
+          formData.append("audio", item.blob, `offline-voice.${ext}`);
+          formData.append("currentDateISO", new Date().toISOString());
+          formData.append("timezoneOffset", "+07:00");
 
-        const processRes = await fetch("/api/process-voice", { method: "POST", body: formData });
-        if (!processRes.ok) continue;
-
-        const structured = await processRes.json();
-
-        // 2. If this audio was queued as a follow-up note update
-        if (item.noteId) {
-          await fetch(`/api/notes/${item.noteId}/updates`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              content: structured.formattedContent || structured.rawTranscript,
-              sourceType: "voice",
-            }),
-          });
-        } else {
-          // Otherwise save as new parent note
-          let dueMs: number | null = null;
-          if (structured.dueDateISO) {
-            const d = new Date(structured.dueDateISO);
-            if (!isNaN(d.getTime())) dueMs = d.getTime();
+          const processRes = await fetch("/api/process-voice", { method: "POST", body: formData });
+          if (!processRes.ok) {
+            await updateAudioStatus(item.id, "pending");
+            continue;
           }
 
-          await fetch("/api/notes", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              title: structured.title || "Catatan Sinkronisasi",
-              categoryId: structured.categoryId || null,
-              formattedContent: structured.formattedContent || structured.rawTranscript,
-              rawTranscript: structured.rawTranscript,
-              priority: structured.priority || "normal",
-              dueDate: dueMs,
-            }),
-          });
-        }
+          const structured = await processRes.json();
+          const safeContent =
+            structured.formattedContent ||
+            structured.rawTranscript ||
+            "Catatan suara lapangan (tersinkronisasi otomatis)";
 
-        // Remove from Dexie
-        await removePendingAudio(item.id);
+          // 2. If this audio was queued as a follow-up note update
+          if (item.noteId) {
+            const upRes = await fetch(`/api/notes/${item.noteId}/updates`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                content: safeContent,
+                sourceType: "voice",
+              }),
+            });
+            if (!upRes.ok) {
+              await updateAudioStatus(item.id, "pending");
+              continue;
+            }
+          } else {
+            // Otherwise save as new parent note
+            let dueMs: number | null = null;
+            if (structured.dueDateISO) {
+              const d = new Date(structured.dueDateISO);
+              if (!isNaN(d.getTime())) dueMs = d.getTime();
+            }
+
+            const saveRes = await fetch("/api/notes", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                title: structured.title || "Catatan Sinkronisasi",
+                categoryId: structured.categoryId || null,
+                formattedContent: safeContent,
+                rawTranscript: structured.rawTranscript || null,
+                priority: structured.priority || "normal",
+                dueDate: dueMs,
+              }),
+            });
+            if (!saveRes.ok) {
+              await updateAudioStatus(item.id, "pending");
+              continue;
+            }
+          }
+
+          // Remove from Dexie
+          await removePendingAudio(item.id);
+        } catch {
+          await updateAudioStatus(item.id, "pending");
+        }
       }
 
       const remaining = await getPendingAudioList();
@@ -190,19 +209,24 @@ export default function Page() {
     setIsVoiceRecorderOpen(true);
   };
 
+  const hasTopBanner = offlinePendingCount > 0 || Boolean(dbError);
+
   return (
     <main className="min-h-screen bg-canvas text-charcoal max-w-lg mx-auto relative overflow-hidden flex flex-col">
-      {/* Offline sync indicator if pending audio exists */}
-      {offlinePendingCount > 0 && (
-        <div className="bg-amber-600 text-white px-4 py-1.5 text-center text-[11px] font-bold">
-          ⚡ {offlinePendingCount} rekaman offline menunggu sinkronisasi otomatis
-        </div>
-      )}
+      {/* Top Safe-Area Banner Container (if offline sync or DB notice active) */}
+      {hasTopBanner && (
+        <div className="safe-pt-banner space-y-2">
+          {offlinePendingCount > 0 && (
+            <div className="bg-amber-600 text-white px-4 py-1.5 text-center text-[11px] font-bold">
+              ⚡ {offlinePendingCount} rekaman offline menunggu sinkronisasi otomatis
+            </div>
+          )}
 
-      {/* Database connectivity warning if hosting env vars are missing */}
-      {dbError && (
-        <div className="mx-5 mt-3 p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold leading-snug">
-          ⚠️ {dbError}
+          {dbError && (
+            <div className="mx-5 p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold leading-snug">
+              ⚠️ {dbError}
+            </div>
+          )}
         </div>
       )}
 
@@ -219,11 +243,13 @@ export default function Page() {
           onToggleNoteStatus={handleToggleNoteStatus}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
+          hasTopBanner={hasTopBanner}
         />
       ) : (
         <TimelineScreen
           notes={notes}
           onSelectNote={(id) => setSelectedNoteId(id)}
+          hasTopBanner={hasTopBanner}
         />
       )}
 

@@ -2,41 +2,32 @@ import { createClient, type Client } from "@libsql/client/web";
 import { drizzle } from "drizzle-orm/libsql/web";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import * as schema from "./schema";
-
-function cleanEnv(value?: string): string {
-  if (!value) return "";
-  return value.trim().replace(/^["']+|["']+$/g, "").trim();
-}
+import { getServerEnv } from "@/lib/serverEnv";
 
 type DatabaseInstance = LibSQLDatabase<typeof schema> & { $client: Client };
 
-let _client: Client | null = null;
-let _db: DatabaseInstance | null = null;
-
+/**
+ * Creates a lightweight stateless HTTP client per invocation to respect
+ * Cloudflare Workers (`workerd`) per-request I/O isolation rules.
+ */
 export function getClient(): Client {
-  if (_client) return _client;
-
-  const url = cleanEnv(process.env.TURSO_DATABASE_URL);
-  const authToken = cleanEnv(process.env.TURSO_AUTH_TOKEN);
+  const url = getServerEnv("TURSO_DATABASE_URL");
+  const authToken = getServerEnv("TURSO_AUTH_TOKEN");
 
   if (!url) {
     throw new Error(
-      "TURSO_DATABASE_URL belum diatur di server. Masukkan TURSO_DATABASE_URL & TURSO_AUTH_TOKEN pada Environment Variables hosting (Vercel/Cloudflare) lalu lakukan Redeploy."
+      "TURSO_DATABASE_URL belum diatur di Cloudflare Workers. Buka Cloudflare Dashboard → Workers & Pages → elingno → Settings → Variables and Secrets, tambahkan TURSO_DATABASE_URL & TURSO_AUTH_TOKEN, lalu klik Deploy."
     );
   }
 
-  _client = createClient({
+  return createClient({
     url,
     authToken: authToken.length > 0 ? authToken : undefined,
   });
-
-  return _client;
 }
 
 export function getDb(): DatabaseInstance {
-  if (_db) return _db;
-  _db = drizzle(getClient(), { schema });
-  return _db;
+  return drizzle(getClient(), { schema });
 }
 
 // Lazy proxy so top-level module imports never crash serverless cold-starts or static build steps

@@ -420,6 +420,13 @@ export class FactoryAudioRecorder {
       };
 
       if (this.mediaRecorder.state !== "inactive") {
+        if (this.mediaRecorder.state === "recording") {
+          try {
+            this.mediaRecorder.requestData();
+          } catch {
+            // Ignore if browser flushes automatically on stop
+          }
+        }
         this.mediaRecorder.stop();
       }
     });
