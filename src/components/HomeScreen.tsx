@@ -71,11 +71,15 @@ export function HomeScreen({
     <div className="w-full pb-32 space-y-6">
       {/* Top Bar */}
       <header className="px-5 pt-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           {/* Logo Badge */}
-          <div className="w-8 h-8 rounded-xl bg-olive flex items-center justify-center text-lime font-black text-sm tracking-tighter shadow-sm border border-olive/30">
-            E
-          </div>
+          <img
+            src="/icons/icon-192x192.png"
+            alt="Logo Elingno"
+            width={36}
+            height={36}
+            className="w-9 h-9 rounded-xl object-contain shadow-sm flex-shrink-0"
+          />
           <div>
             <h1 className="text-xl font-extrabold text-charcoal tracking-tightDisplay leading-none">
               Elingno

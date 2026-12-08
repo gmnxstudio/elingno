@@ -1,8 +1,10 @@
-const CACHE_NAME = "elingno-v1";
+const CACHE_NAME = "elingno-v2";
 const OFFLINE_URLS = [
   "/",
   "/manifest.json",
-  "/icons/icon.svg",
+  "/favicon.ico",
+  "/apple-touch-icon.png",
+  "/icons/icon-192x192.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -69,7 +71,7 @@ self.addEventListener("push", (event) => {
   const options = {
     body: data.body,
     icon: "/icons/icon-192x192.png",
-    badge: "/icons/icon.svg",
+    badge: "/favicon-96x96.png",
     vibrate: [200, 100, 200],
     data: data.data || { url: "/" },
     actions: [

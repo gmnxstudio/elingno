@@ -1,88 +1,130 @@
-const fs = require('fs');
-const path = require('path');
-const zlib = require('zlib');
+const fs = require("fs");
+const path = require("path");
+const sharp = require("sharp");
 
-function createSolidPNG(width, height, r, g, b) {
-  // Construct a minimal valid PNG with solid color #223309 and a center box #E4F65B
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const SOURCE_LOGO = path.join(__dirname, "../logo-elingno.png");
+const PUBLIC_DIR = path.join(__dirname, "../public");
+const ICONS_DIR = path.join(PUBLIC_DIR, "icons");
 
-  // IHDR
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // 8 bit
-  ihdr[9] = 2; // RGB
-  ihdr[10] = 0; // compression
-  ihdr[11] = 0; // filter
-  ihdr[12] = 0; // interlace
+// Exact brand background color sampled from logo-elingno.png (#FE4F1A)
+const BRAND_BG = { r: 254, g: 79, b: 26 };
 
-  const ihdrChunk = makeChunk('IHDR', ihdr);
+/**
+ * Pack multiple PNG buffers (16x16, 32x32, 48x48) into a standard Windows/Web .ico file.
+ */
+function buildIcoFromPngs(entries) {
+  const count = entries.length;
+  const headerSize = 6 + count * 16;
+  const header = Buffer.alloc(headerSize);
 
-  // Raw image data: filter byte (0) + width * 3 bytes per row
-  const rowSize = 1 + width * 3;
-  const rawData = Buffer.alloc(height * rowSize);
+  // ICONDIR header
+  header.writeUInt16LE(0, 0); // Reserved
+  header.writeUInt16LE(1, 2); // Type 1 = ICO
+  header.writeUInt16LE(count, 4); // Number of images
 
-  for (let y = 0; y < height; y++) {
-    const rowOffset = y * rowSize;
-    rawData[rowOffset] = 0; // Filter: none
-    for (let x = 0; x < width; x++) {
-      const pixelOffset = rowOffset + 1 + x * 3;
-      // Draw a center acid lime mark
-      const inBox = (x > width * 0.25 && x < width * 0.75 && y > height * 0.25 && y < height * 0.75);
-      if (inBox) {
-        rawData[pixelOffset] = 0xE4;     // R
-        rawData[pixelOffset + 1] = 0xF6; // G
-        rawData[pixelOffset + 2] = 0x5B; // B
-      } else {
-        rawData[pixelOffset] = r;
-        rawData[pixelOffset + 1] = g;
-        rawData[pixelOffset + 2] = b;
-      }
-    }
+  let offset = headerSize;
+  const buffers = [header];
+
+  entries.forEach((entry, idx) => {
+    const dirOffset = 6 + idx * 16;
+    const sizeByte = entry.size >= 256 ? 0 : entry.size;
+    header.writeUInt8(sizeByte, dirOffset); // Width
+    header.writeUInt8(sizeByte, dirOffset + 1); // Height
+    header.writeUInt8(0, dirOffset + 2); // Color palette
+    header.writeUInt8(0, dirOffset + 3); // Reserved
+    header.writeUInt16LE(1, dirOffset + 4); // Color planes
+    header.writeUInt16LE(32, dirOffset + 6); // Bits per pixel (32-bit RGBA)
+    header.writeUInt32LE(entry.buffer.length, dirOffset + 8); // Image byte size
+    header.writeUInt32LE(offset, dirOffset + 12); // Image offset
+
+    buffers.push(entry.buffer);
+    offset += entry.buffer.length;
+  });
+
+  return Buffer.concat(buffers);
+}
+
+async function generateAllIcons() {
+  if (!fs.existsSync(SOURCE_LOGO)) {
+    throw new Error(`Source logo not found at: ${SOURCE_LOGO}`);
   }
 
-  const compressedData = zlib.deflateSync(rawData);
-  const idatChunk = makeChunk('IDAT', compressedData);
-  const iendChunk = makeChunk('IEND', Buffer.alloc(0));
-
-  return Buffer.concat([signature, ihdrChunk, idatChunk, iendChunk]);
-}
-
-function makeChunk(type, data) {
-  const len = data.length;
-  const buf = Buffer.alloc(8 + len + 4);
-  buf.writeUInt32BE(len, 0);
-  buf.write(type, 4, 4, 'ascii');
-  data.copy(buf, 8);
-  const crc = crc32(Buffer.concat([Buffer.from(type, 'ascii'), data]));
-  buf.writeUInt32BE(crc >>> 0, 8 + len);
-  return buf;
-}
-
-// CRC32 table
-const crcTable = [];
-for (let n = 0; n < 256; n++) {
-  let c = n;
-  for (let k = 0; k < 8; k++) {
-    c = ((c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1));
+  if (!fs.existsSync(ICONS_DIR)) {
+    fs.mkdirSync(ICONS_DIR, { recursive: true });
   }
-  crcTable[n] = c;
-}
 
-function crc32(buf) {
-  let c = 0 ^ (-1);
-  for (let i = 0; i < buf.length; i++) {
-    c = (c >>> 8) ^ crcTable[(c ^ buf[i]) & 0xFF];
+  // 1. Browser navigation favicons (preserve transparent rounded corners)
+  const png16 = await sharp(SOURCE_LOGO)
+    .resize(16, 16, { fit: "contain" })
+    .png({ quality: 100 })
+    .toBuffer();
+  const png32 = await sharp(SOURCE_LOGO)
+    .resize(32, 32, { fit: "contain" })
+    .png({ quality: 100 })
+    .toBuffer();
+  const png48 = await sharp(SOURCE_LOGO)
+    .resize(48, 48, { fit: "contain" })
+    .png({ quality: 100 })
+    .toBuffer();
+  const png96 = await sharp(SOURCE_LOGO)
+    .resize(96, 96, { fit: "contain" })
+    .png({ quality: 100 })
+    .toBuffer();
+
+  fs.writeFileSync(path.join(PUBLIC_DIR, "favicon-16x16.png"), png16);
+  fs.writeFileSync(path.join(PUBLIC_DIR, "favicon-32x32.png"), png32);
+  fs.writeFileSync(path.join(PUBLIC_DIR, "favicon-96x96.png"), png96);
+
+  const icoBuffer = buildIcoFromPngs([
+    { size: 16, buffer: png16 },
+    { size: 32, buffer: png32 },
+    { size: 48, buffer: png48 },
+  ]);
+  fs.writeFileSync(path.join(PUBLIC_DIR, "favicon.ico"), icoBuffer);
+
+  // 2. iOS Home Screen icon (180x180, flattened on #FE4F1A so iOS never shows black corners)
+  const appleTouchBuffer = await sharp(SOURCE_LOGO)
+    .flatten({ background: BRAND_BG })
+    .resize(180, 180, { fit: "cover" })
+    .png({ quality: 100 })
+    .toBuffer();
+  fs.writeFileSync(path.join(PUBLIC_DIR, "apple-touch-icon.png"), appleTouchBuffer);
+  fs.writeFileSync(path.join(ICONS_DIR, "apple-touch-icon.png"), appleTouchBuffer);
+
+  // 3. PWA Standard Icons (purpose: "any" - transparent rounded corners)
+  await sharp(SOURCE_LOGO)
+    .resize(192, 192, { fit: "contain" })
+    .png({ quality: 100 })
+    .toFile(path.join(ICONS_DIR, "icon-192x192.png"));
+
+  await sharp(SOURCE_LOGO)
+    .resize(512, 512, { fit: "contain" })
+    .png({ quality: 100 })
+    .toFile(path.join(ICONS_DIR, "icon-512x512.png"));
+
+  // 4. Android Home Screen Maskable Icons (purpose: "maskable" - full-bleed #FE4F1A background)
+  await sharp(SOURCE_LOGO)
+    .flatten({ background: BRAND_BG })
+    .resize(192, 192, { fit: "cover" })
+    .png({ quality: 100 })
+    .toFile(path.join(ICONS_DIR, "icon-maskable-192x192.png"));
+
+  await sharp(SOURCE_LOGO)
+    .flatten({ background: BRAND_BG })
+    .resize(512, 512, { fit: "cover" })
+    .png({ quality: 100 })
+    .toFile(path.join(ICONS_DIR, "icon-maskable-512x512.png"));
+
+  // Remove old green placeholder SVG if present
+  const legacySvg = path.join(ICONS_DIR, "icon.svg");
+  if (fs.existsSync(legacySvg)) {
+    fs.unlinkSync(legacySvg);
   }
-  return (c ^ (-1)) >>> 0;
+
+  console.log("All Elingno PWA & browser icons generated successfully from logo-elingno.png!");
 }
 
-const iconsDir = path.join(__dirname, '../public/icons');
-if (!fs.existsSync(iconsDir)) {
-  fs.mkdirSync(iconsDir, { recursive: true });
-}
-
-// Forest olive background: #223309 (34, 51, 9)
-fs.writeFileSync(path.join(iconsDir, 'icon-192x192.png'), createSolidPNG(192, 192, 0x22, 0x33, 0x09));
-fs.writeFileSync(path.join(iconsDir, 'icon-512x512.png'), createSolidPNG(512, 512, 0x22, 0x33, 0x09));
-console.log('PNG icons created successfully.');
+generateAllIcons().catch((err) => {
+  console.error("Failed to generate icons:", err);
+  process.exit(1);
+});
