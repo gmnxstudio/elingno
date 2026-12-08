@@ -4,6 +4,194 @@ export interface AudioRecorderState {
   durationMs: number;
 }
 
+export type MicPermissionState =
+  | "unknown"
+  | "prompt"
+  | "granted"
+  | "denied"
+  | "unsupported";
+
+// Session-level flag for browsers (like iOS Safari) where navigator.permissions.query('microphone')
+// may not persist or report session grants consistently.
+let sessionMicGranted = false;
+
+export function isMobileDevice(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return false;
+  }
+  const ua = navigator.userAgent || "";
+  const isTouchMac =
+    navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  const isMobileUA =
+    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(
+      ua
+    );
+  const isCoarsePointer =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches &&
+    window.innerWidth <= 1024;
+
+  return isMobileUA || isTouchMac || isCoarsePointer;
+}
+
+export function getAudioFileExtension(mimeType: string): string {
+  const clean = (mimeType || "").toLowerCase();
+  if (clean.includes("mp4") || clean.includes("aac") || clean.includes("m4a")) {
+    return "mp4";
+  }
+  if (clean.includes("ogg")) {
+    return "ogg";
+  }
+  if (clean.includes("wav")) {
+    return "wav";
+  }
+  return "webm";
+}
+
+export function formatMicrophoneError(err: unknown): {
+  state: MicPermissionState;
+  message: string;
+} {
+  if (typeof window !== "undefined" && !window.isSecureContext) {
+    return {
+      state: "unsupported",
+      message:
+        "Akses mikrofon di perangkat mobile wajib menggunakan koneksi aman (HTTPS). Buka aplikasi melalui domain HTTPS resmi.",
+    };
+  }
+
+  if (
+    typeof navigator === "undefined" ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.getUserMedia !== "function"
+  ) {
+    return {
+      state: "unsupported",
+      message:
+        "Browser ini tidak mendukung perekaman mikrofon atau belum berjalan di koneksi HTTPS.",
+    };
+  }
+
+  const name = err instanceof DOMException ? err.name : (err as Error)?.name || "";
+  const msg = (err as Error)?.message || "";
+
+  if (
+    name === "NotAllowedError" ||
+    name === "PermissionDeniedError" ||
+    /permission|denied|not allowed/i.test(msg)
+  ) {
+    sessionMicGranted = false;
+    return {
+      state: "denied",
+      message:
+        "Izin mikrofon ditolak atau belum diberikan. Ketuk ikon gembok/pengaturan di bilah alamat browser HP Anda → pilih Izin (Permissions) → ubah Mikrofon menjadi 'Izinkan' (Allow), lalu coba lagi.",
+    };
+  }
+
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return {
+      state: "unsupported",
+      message: "Perangkat mikrofon tidak ditemukan pada perangkat Anda.",
+    };
+  }
+
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return {
+      state: "prompt",
+      message:
+        "Mikrofon sedang digunakan oleh aplikasi lain (seperti panggilan telepon/WhatsApp). Tutup aplikasi tersebut lalu coba rekam lagi.",
+    };
+  }
+
+  return {
+    state: "prompt",
+    message:
+      "Gagal mengakses mikrofon perangkat. Pastikan izin mikrofon telah diaktifkan di pengaturan browser HP Anda.",
+  };
+}
+
+export async function checkMicrophonePermission(): Promise<MicPermissionState> {
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return "unknown";
+  }
+
+  if (
+    !window.isSecureContext ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.getUserMedia !== "function"
+  ) {
+    return "unsupported";
+  }
+
+  if (sessionMicGranted) {
+    return "granted";
+  }
+
+  if (navigator.permissions && typeof navigator.permissions.query === "function") {
+    try {
+      const status = await navigator.permissions.query({
+        name: "microphone" as PermissionName,
+      });
+      if (status.state === "granted") {
+        sessionMicGranted = true;
+        return "granted";
+      }
+      if (status.state === "denied") {
+        return "denied";
+      }
+      return "prompt";
+    } catch {
+      // Some mobile browsers (older iOS WebKit) throw TypeError for 'microphone' query
+      return "prompt";
+    }
+  }
+
+  return "prompt";
+}
+
+/**
+ * Triggers the native mobile/desktop OS microphone permission prompt.
+ * MUST be invoked directly inside a user gesture handler (onClick / onTouchEnd).
+ */
+export async function requestMicrophonePermission(): Promise<{
+  granted: boolean;
+  state: MicPermissionState;
+  errorMessage?: string;
+}> {
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return { granted: false, state: "unknown" };
+  }
+
+  if (
+    !window.isSecureContext ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.getUserMedia !== "function"
+  ) {
+    const formatted = formatMicrophoneError(new Error("Unsupported context"));
+    return {
+      granted: false,
+      state: formatted.state,
+      errorMessage: formatted.message,
+    };
+  }
+
+  try {
+    // Request audio stream directly on user gesture to trigger native OS prompt
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Release stream immediately so microphone hardware isn't held open idle
+    stream.getTracks().forEach((track) => track.stop());
+    sessionMicGranted = true;
+    return { granted: true, state: "granted" };
+  } catch (err: unknown) {
+    const formatted = formatMicrophoneError(err);
+    return {
+      granted: false,
+      state: formatted.state,
+      errorMessage: formatted.message,
+    };
+  }
+}
+
 export function getSupportedMimeType(): string {
   if (typeof window === "undefined" || !("MediaRecorder" in window)) {
     return "audio/webm";
@@ -16,8 +204,12 @@ export function getSupportedMimeType(): string {
     "audio/wav",
   ];
   for (const type of types) {
-    if (MediaRecorder.isTypeSupported(type)) {
-      return type;
+    try {
+      if (MediaRecorder.isTypeSupported(type)) {
+        return type;
+      }
+    } catch {
+      // Ignore browser quirks on isTypeSupported
     }
   }
   return "";
@@ -31,7 +223,6 @@ export class FactoryAudioRecorder {
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private stream: MediaStream | null = null;
   private startTime = 0;
-  private timerInterval: NodeJS.Timeout | null = null;
   private elapsedBeforePause = 0;
   private currentMimeType = "audio/webm";
 
@@ -42,36 +233,94 @@ export class FactoryAudioRecorder {
     this.audioChunks = [];
     this.elapsedBeforePause = 0;
 
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
+    if (
+      typeof window === "undefined" ||
+      !window.isSecureContext ||
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getUserMedia !== "function"
+    ) {
+      throw new Error(
+        formatMicrophoneError(new Error("Unsupported context")).message
+      );
+    }
 
-    // Set up Web Audio Analyser
-    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    this.audioContext = new AudioContextClass();
-    this.analyser = this.audioContext.createAnalyser();
-    this.analyser.fftSize = 64;
-    this.analyser.smoothingTimeConstant = 0.8;
+    // Request microphone access (triggers native Android / iOS permission dialog if not yet granted).
+    // Fallback to basic { audio: true } if mobile hardware rejects specific constraints.
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+    } catch (err: unknown) {
+      const errName = err instanceof DOMException ? err.name : "";
+      if (
+        errName === "OverconstrainedError" ||
+        errName === "ConstraintNotSatisfiedError" ||
+        err instanceof TypeError
+      ) {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+        });
+      } else {
+        throw err;
+      }
+    }
 
-    this.sourceNode = this.audioContext.createMediaStreamSource(this.stream);
-    this.sourceNode.connect(this.analyser);
+    sessionMicGranted = true;
+
+    // Set up Web Audio Analyser (optional enhancement; never block recording if AudioContext fails on mobile)
+    try {
+      const AudioContextClass =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext })
+          .webkitAudioContext;
+      if (AudioContextClass) {
+        this.audioContext = new AudioContextClass();
+        if (this.audioContext.state === "suspended") {
+          await this.audioContext.resume().catch(() => {});
+        }
+        this.analyser = this.audioContext.createAnalyser();
+        this.analyser.fftSize = 64;
+        this.analyser.smoothingTimeConstant = 0.8;
+
+        this.sourceNode = this.audioContext.createMediaStreamSource(
+          this.stream
+        );
+        this.sourceNode.connect(this.analyser);
+      }
+    } catch (audioCtxErr) {
+      console.warn("Web Audio analyser skipped on mobile device:", audioCtxErr);
+    }
 
     const mime = getSupportedMimeType();
     this.currentMimeType = mime;
 
-    const options: MediaRecorderOptions = {
-      audioBitsPerSecond: 24000, // 24 kbps speech-optimized
-    };
-    if (mime) {
-      options.mimeType = mime;
+    // Progressive MediaRecorder fallback for iOS Safari (audio/mp4) & Android Chrome (audio/webm)
+    try {
+      const options: MediaRecorderOptions = {
+        audioBitsPerSecond: 24000, // 24 kbps speech-optimized
+      };
+      if (mime) {
+        options.mimeType = mime;
+      }
+      this.mediaRecorder = new MediaRecorder(this.stream, options);
+    } catch {
+      try {
+        this.mediaRecorder = mime
+          ? new MediaRecorder(this.stream, { mimeType: mime })
+          : new MediaRecorder(this.stream);
+      } catch {
+        this.mediaRecorder = new MediaRecorder(this.stream);
+      }
     }
 
-    this.mediaRecorder = new MediaRecorder(this.stream, options);
+    if (this.mediaRecorder.mimeType) {
+      this.currentMimeType = this.mediaRecorder.mimeType;
+    }
 
     this.mediaRecorder.ondataavailable = (event) => {
       if (event.data && event.data.size > 0) {
@@ -79,23 +328,32 @@ export class FactoryAudioRecorder {
       }
     };
 
-    this.mediaRecorder.start(200); // 200ms slice
+    try {
+      this.mediaRecorder.start(250); // 250ms timeslice
+    } catch {
+      this.mediaRecorder.start();
+    }
     this.startTime = Date.now();
 
     this.startAnimationLoop();
   }
 
   private startAnimationLoop() {
-    const dataArray = new Uint8Array(this.analyser ? this.analyser.frequencyBinCount : 32);
+    const dataArray = new Uint8Array(
+      this.analyser ? this.analyser.frequencyBinCount : 32
+    );
 
     const tick = () => {
       if (!this.mediaRecorder || this.mediaRecorder.state === "inactive") return;
 
-      if (this.analyser && this.mediaRecorder.state === "recording") {
-        this.analyser.getByteFrequencyData(dataArray);
-        this.onWaveformData?.(dataArray);
+      if (this.mediaRecorder.state === "recording") {
+        if (this.analyser) {
+          this.analyser.getByteFrequencyData(dataArray);
+          this.onWaveformData?.(dataArray);
+        }
 
-        const currentElapsed = this.elapsedBeforePause + (Date.now() - this.startTime);
+        const currentElapsed =
+          this.elapsedBeforePause + (Date.now() - this.startTime);
         this.onTimeUpdate?.(currentElapsed);
       }
 
@@ -126,11 +384,18 @@ export class FactoryAudioRecorder {
         return;
       }
 
-      const totalDuration = this.elapsedBeforePause + (this.mediaRecorder.state === "recording" ? Date.now() - this.startTime : 0);
+      const totalDuration =
+        this.elapsedBeforePause +
+        (this.mediaRecorder.state === "recording"
+          ? Date.now() - this.startTime
+          : 0);
+
+      const resolvedMime =
+        this.mediaRecorder.mimeType || this.currentMimeType || "audio/webm";
 
       this.mediaRecorder.onstop = () => {
         const finalBlob = new Blob(this.audioChunks, {
-          type: this.currentMimeType || "audio/webm",
+          type: resolvedMime,
         });
 
         // Clean up stream & audio context
@@ -143,14 +408,14 @@ export class FactoryAudioRecorder {
           this.sourceNode = null;
         }
         if (this.audioContext && this.audioContext.state !== "closed") {
-          this.audioContext.close();
+          this.audioContext.close().catch(() => {});
           this.audioContext = null;
         }
 
         resolve({
           blob: finalBlob,
           durationMs: totalDuration,
-          mimeType: this.currentMimeType || "audio/webm",
+          mimeType: resolvedMime,
         });
       };
 

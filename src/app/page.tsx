@@ -8,6 +8,8 @@ import { VoiceRecorderSheet } from "@/components/VoiceRecorderSheet";
 import { NoteDetailDrawer } from "@/components/NoteDetailDrawer";
 import { CategoryManagerDrawer } from "@/components/CategoryManagerDrawer";
 import { NotificationRemindersDrawer } from "@/components/NotificationRemindersDrawer";
+import { MobileMicPermissionPrompt } from "@/components/MobileMicPermissionPrompt";
+import { getAudioFileExtension } from "@/lib/audioRecorder";
 import { getPendingAudioList, removePendingAudio, updateAudioStatus } from "@/lib/offlineQueue";
 import type { Category, Note } from "@/db/schema";
 
@@ -91,8 +93,9 @@ export default function Page() {
         await updateAudioStatus(item.id, "processing");
 
         // 1. Single Unified Gemini 2.5 Flash Multimodal Processing
+        const ext = getAudioFileExtension(item.blob.type);
         const formData = new FormData();
-        formData.append("audio", item.blob, "offline-voice.webm");
+        formData.append("audio", item.blob, `offline-voice.${ext}`);
         formData.append("currentDateISO", new Date().toISOString());
         formData.append("timezoneOffset", "+07:00");
 
@@ -258,6 +261,9 @@ export default function Page() {
         notes={notes}
         onSelectNote={(id) => setSelectedNoteId(id)}
       />
+
+      {/* Mobile Device Microphone Permission Prompt */}
+      <MobileMicPermissionPrompt />
     </main>
   );
 }

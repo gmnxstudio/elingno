@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI, SchemaType, type GenerationConfig } from "@google/generative-ai";
-import { db, ensureSchema } from "@/db";
-import { categories } from "@/db/schema";
+import { getCategoriesSafe } from "@/db";
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 export async function POST(req: NextRequest) {
+  const startTime = Date.now();
   try {
-    await ensureSchema();
-
     const formData = await req.formData();
     const audio = formData.get("audio");
     const currentDateISO = (formData.get("currentDateISO") as string) || new Date().toISOString();
@@ -16,8 +22,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing or invalid audio file" }, { status: 400 });
     }
 
-    // 1. Fetch available categories from Turso DB
-    const allCategories = await db.select().from(categories);
+    // 1. Fetch available categories safely and quickly
+    const allCategories = await getCategoriesSafe();
     const categoryCatalog = allCategories.map((c) => ({
       id: c.id,
       name: c.name,
@@ -115,9 +121,15 @@ ${JSON.stringify(categoryCatalog, null, 2)}
 
 Analisis audio rekaman suara operasional terlampir dan berikan output JSON terstruktur sesuai schema.`;
 
-    const candidateModels = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-flash-latest"];
+    const candidateModels = [
+      "gemini-3.1-flash-lite-preview",
+      "gemini-flash-lite-latest",
+      "gemini-3.8-flash",
+      "gemini-flash-latest",
+    ];
     let result = null;
     let lastError: unknown = null;
+    let successfulModel = "";
 
     for (const modelName of candidateModels) {
       try {
@@ -127,11 +139,19 @@ Analisis audio rekaman suara operasional terlampir dan berikan output JSON terst
           systemInstruction,
         });
 
-        result = await model.generateContent([audioPart, textPrompt]);
-        if (result) break;
+        // 7s per-model timeout to avoid hanging on 503 or throttled endpoints
+        result = await withTimeout(
+          model.generateContent([audioPart, textPrompt]),
+          7000,
+          modelName
+        );
+        if (result) {
+          successfulModel = modelName;
+          break;
+        }
       } catch (err: unknown) {
         lastError = err;
-        console.warn(`Model ${modelName} unavailable, falling back...`, (err as Error)?.message);
+        console.warn(`[VoicePipeline] Model ${modelName} unavailable or timed out, trying next...`, (err as Error)?.message);
       }
     }
 
@@ -141,6 +161,8 @@ Analisis audio rekaman suara operasional terlampir dan berikan output JSON terst
 
     const responseText = result.response.text();
     const parsed = JSON.parse(responseText);
+    const totalMs = Date.now() - startTime;
+    console.log(`[VoicePipeline] Successfully processed audio with ${successfulModel} in ${totalMs}ms`);
 
     // Validate categoryId
     const validCategory = allCategories.find((c) => c.id === parsed.categoryId);
@@ -153,6 +175,8 @@ Analisis audio rekaman suara operasional terlampir dan berikan output JSON terst
       formattedContent: parsed.formattedContent || parsed.rawTranscript || "",
       priority: parsed.priority === "high" ? "high" : "normal",
       dueDateISO: parsed.dueDateISO && parsed.dueDateISO.trim().length > 0 ? parsed.dueDateISO : null,
+      processingTimeMs: totalMs,
+      modelUsed: successfulModel,
     });
   } catch (error: unknown) {
     console.error("Process Voice API Error:", error);

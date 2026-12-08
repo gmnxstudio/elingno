@@ -14,6 +14,21 @@ export const db = drizzle(client, { schema });
 
 let isSchemaEnsured = false;
 
+export async function getCategoriesSafe() {
+  try {
+    const list = await db.select().from(schema.categories);
+    if (list && list.length > 0) {
+      isSchemaEnsured = true;
+      return list;
+    }
+  } catch {
+    // Table may not exist yet on fresh database
+  }
+
+  await ensureSchema();
+  return await db.select().from(schema.categories);
+}
+
 export async function ensureSchema() {
   if (isSchemaEnsured) return;
 

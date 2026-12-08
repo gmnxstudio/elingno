@@ -15,8 +15,16 @@ import {
   Calendar,
   Sparkles,
   WifiOff,
+  ShieldCheck,
 } from "lucide-react";
-import { FactoryAudioRecorder } from "@/lib/audioRecorder";
+import {
+  FactoryAudioRecorder,
+  checkMicrophonePermission,
+  formatMicrophoneError,
+  getAudioFileExtension,
+  requestMicrophonePermission,
+  type MicPermissionState,
+} from "@/lib/audioRecorder";
 import { enqueueAudio } from "@/lib/offlineQueue";
 import { WaveformVisualizer } from "./WaveformVisualizer";
 import { DynamicIcon } from "./DynamicIcon";
@@ -47,6 +55,8 @@ export function VoiceRecorderSheet({
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isOfflineSaved, setIsOfflineSaved] = useState(false);
+  const [micPermission, setMicPermission] = useState<MicPermissionState>("unknown");
+  const [isRequestingMic, setIsRequestingMic] = useState(false);
 
   // Review & Edit state
   const [reviewReady, setReviewReady] = useState(false);
@@ -66,11 +76,27 @@ export function VoiceRecorderSheet({
     }
   }, [categories, categoryId]);
 
-  // Auto-start recording if triggered with initialRecording
+  // Check microphone permission when sheet opens & handle auto-start safely on mobile
   useEffect(() => {
-    if (isOpen && initialRecording && !isRecording && !reviewReady) {
-      startRecording();
-    }
+    if (!isOpen) return;
+    let active = true;
+
+    checkMicrophonePermission().then((state) => {
+      if (!active) return;
+      setMicPermission(state);
+
+      // Only auto-start from useEffect if permission is already granted;
+      // on mobile browsers, 'prompt' requires a direct user tap on the button inside the sheet.
+      if (initialRecording && !isRecording && !reviewReady) {
+        if (state === "granted") {
+          startRecording();
+        }
+      }
+    });
+
+    return () => {
+      active = false;
+    };
   }, [isOpen, initialRecording]);
 
   // Cleanup on close
@@ -101,6 +127,17 @@ export function VoiceRecorderSheet({
     setIsSaving(false);
   };
 
+  const handleRequestMicAccess = async () => {
+    setIsRequestingMic(true);
+    setErrorMsg(null);
+    const res = await requestMicrophonePermission();
+    setIsRequestingMic(false);
+    setMicPermission(res.state);
+    if (!res.granted && res.errorMessage) {
+      setErrorMsg(res.errorMessage);
+    }
+  };
+
   const startRecording = async () => {
     setErrorMsg(null);
     setIsOfflineSaved(false);
@@ -117,11 +154,14 @@ export function VoiceRecorderSheet({
       };
 
       await recorder.start();
+      setMicPermission("granted");
       setIsRecording(true);
       setIsPaused(false);
     } catch (err: unknown) {
       console.error("Mic access error:", err);
-      setErrorMsg("Izin mikrofon diperlukan untuk merekam catatan suara.");
+      const formatted = formatMicrophoneError(err);
+      setMicPermission(formatted.state);
+      setErrorMsg(formatted.message);
       setIsRecording(false);
     }
   };
@@ -143,7 +183,8 @@ export function VoiceRecorderSheet({
     try {
       setIsProcessing(true);
 
-      const { blob, durationMs: finalDuration } = await recorderRef.current.stop();
+      const { blob, durationMs: finalDuration, mimeType } =
+        await recorderRef.current.stop();
       setIsRecording(false);
       setIsPaused(false);
 
@@ -156,8 +197,9 @@ export function VoiceRecorderSheet({
       }
 
       // Single Unified Gemini 2.5 Flash Multimodal Pipeline
+      const ext = getAudioFileExtension(mimeType || blob.type);
       const formData = new FormData();
-      formData.append("audio", blob, "factory-voice.webm");
+      formData.append("audio", blob, `factory-voice.${ext}`);
       formData.append("currentDateISO", new Date().toISOString());
       formData.append("timezoneOffset", "+07:00");
 
@@ -421,13 +463,39 @@ export function VoiceRecorderSheet({
                     </div>
                   </div>
                 ) : (
-                  <div className="w-full flex flex-col items-center space-y-6 py-6">
+                  <div className="w-full flex flex-col items-center space-y-5 py-6">
+                    {/* Microphone Permission Indicator / Quick Request */}
+                    {micPermission === "granted" ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-lime/40 border border-olive/20 text-[11px] font-bold text-olive">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        Mikrofon Perangkat Siap Digunakan
+                      </span>
+                    ) : micPermission === "prompt" || micPermission === "denied" ? (
+                      <button
+                        type="button"
+                        onClick={handleRequestMicAccess}
+                        disabled={isRequestingMic}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-charcoal text-lime text-xs font-bold shadow-sm hover:bg-charcoal/90 active:scale-95 transition-all"
+                      >
+                        {isRequestingMic ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Mic className="w-3.5 h-3.5" />
+                        )}
+                        {micPermission === "denied"
+                          ? "Izin Mikrofon Ditolak — Ketuk Coba Lagi"
+                          : "Ketuk untuk Izinkan Akses Mikrofon"}
+                      </button>
+                    ) : null}
+
                     <div className="space-y-1.5">
                       <h4 className="text-xl font-extrabold text-charcoal">
                         Rekam Catatan Operasional
                       </h4>
                       <p className="text-xs text-charcoal/60 max-w-xs">
-                        Tekan tombol untuk mulai merekam instruksi, kendala mesin, atau laporan lapangan.
+                        {micPermission === "prompt"
+                          ? "Tekan tombol mikrofon di bawah lalu pilih 'Izinkan' (Allow) saat diminta oleh perangkat Anda."
+                          : "Tekan tombol untuk mulai merekam instruksi, kendala mesin, atau laporan lapangan."}
                       </p>
                     </div>
 

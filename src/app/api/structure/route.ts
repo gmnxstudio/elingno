@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI, SchemaType, type GenerationConfig } from "@google/generative-ai";
-import { db, ensureSchema } from "@/db";
-import { categories } from "@/db/schema";
+import { getCategoriesSafe } from "@/db";
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 export async function POST(req: NextRequest) {
+  const startTime = Date.now();
   try {
-    await ensureSchema();
-
     const body = await req.json();
     const { transcript, currentDateISO, timezoneOffset } = body;
 
@@ -14,8 +20,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing or invalid transcript" }, { status: 400 });
     }
 
-    // 1. Fetch available categories
-    const allCategories = await db.select().from(categories);
+    // 1. Fetch available categories safely and quickly
+    const allCategories = await getCategoriesSafe();
     const categoryCatalog = allCategories.map((c) => ({
       id: c.id,
       name: c.name,
@@ -107,9 +113,15 @@ ${JSON.stringify(categoryCatalog, null, 2)}
 Transkrip Suara:
 "${transcript}"`;
 
-    const candidateModels = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-flash-latest"];
+    const candidateModels = [
+      "gemini-3.1-flash-lite-preview",
+      "gemini-flash-lite-latest",
+      "gemini-3.8-flash",
+      "gemini-flash-latest",
+    ];
     let result = null;
     let lastError: unknown = null;
+    let successfulModel = "";
 
     for (const modelName of candidateModels) {
       try {
@@ -119,11 +131,14 @@ Transkrip Suara:
           systemInstruction,
         });
 
-        result = await model.generateContent(prompt);
-        if (result) break;
+        result = await withTimeout(model.generateContent(prompt), 7000, modelName);
+        if (result) {
+          successfulModel = modelName;
+          break;
+        }
       } catch (err: unknown) {
         lastError = err;
-        console.warn(`Model ${modelName} unavailable, falling back...`, (err as Error)?.message);
+        console.warn(`[StructurePipeline] Model ${modelName} unavailable or timed out, falling back...`, (err as Error)?.message);
       }
     }
 
@@ -133,6 +148,7 @@ Transkrip Suara:
 
     const responseText = result.response.text();
     const parsed = JSON.parse(responseText);
+    const totalMs = Date.now() - startTime;
 
     // Validate categoryId
     const validCategory = allCategories.find((c) => c.id === parsed.categoryId);
@@ -145,6 +161,8 @@ Transkrip Suara:
       formattedContent: parsed.formattedContent || transcript,
       priority: parsed.priority === "high" ? "high" : "normal",
       dueDateISO: parsed.dueDateISO && parsed.dueDateISO.trim().length > 0 ? parsed.dueDateISO : null,
+      processingTimeMs: totalMs,
+      modelUsed: successfulModel,
     });
   } catch (error: unknown) {
     console.error("Structure API Error:", error);

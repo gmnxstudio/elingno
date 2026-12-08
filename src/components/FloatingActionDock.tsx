@@ -66,10 +66,14 @@ export function FloatingActionDock({
           whileTap={{ scale: 0.95 }}
           onMouseDown={handleStartPress}
           onMouseUp={handleEndPress}
+          onMouseLeave={handleEndPress}
           onTouchStart={handleStartPress}
           onTouchEnd={handleEndPress}
+          onTouchCancel={handleEndPress}
+          onContextMenu={(e) => e.preventDefault()}
           onClick={handleClickMic}
-          className="w-13 h-13 px-4 py-3 rounded-full bg-charcoal text-lime shadow-tactile flex items-center justify-center gap-1.5 active:scale-95 transition-all group"
+          style={{ WebkitTouchCallout: "none" }}
+          className="w-13 h-13 px-4 py-3 rounded-full bg-charcoal text-lime shadow-tactile flex items-center justify-center gap-1.5 active:scale-95 transition-all group select-none"
           title="Ketuk untuk buka rekaman suara, tahan untuk langsung rekam"
         >
           <Mic className="w-5 h-5 text-lime animate-pulseSubtle" />

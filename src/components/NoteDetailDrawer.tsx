@@ -19,7 +19,12 @@ import {
   Sparkles,
 } from "lucide-react";
 import { DynamicIcon } from "./DynamicIcon";
-import { FactoryAudioRecorder } from "@/lib/audioRecorder";
+import {
+  FactoryAudioRecorder,
+  formatMicrophoneError,
+  getAudioFileExtension,
+} from "@/lib/audioRecorder";
+import { enqueueAudio } from "@/lib/offlineQueue";
 import type { Note, NoteUpdate } from "@/db/schema";
 
 interface NoteDetailDrawerProps {
@@ -46,8 +51,10 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
   const [isVoiceUpdateActive, setIsVoiceUpdateActive] = useState(false);
   const [voiceRecorder, setVoiceRecorder] = useState<FactoryAudioRecorder | null>(null);
   const [isProcessingVoice, setIsProcessingVoice] = useState(false);
+  const [voiceErrorMsg, setVoiceErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    setVoiceErrorMsg(null);
     if (noteId) {
       fetchNoteDetails(noteId);
     } else {
@@ -136,6 +143,7 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
   };
 
   const handleStartVoiceUpdate = async () => {
+    setVoiceErrorMsg(null);
     try {
       const recorder = new FactoryAudioRecorder();
       await recorder.start();
@@ -143,6 +151,9 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
       setIsVoiceUpdateActive(true);
     } catch (err) {
       console.error("Voice update mic error:", err);
+      const formatted = formatMicrophoneError(err);
+      setVoiceErrorMsg(formatted.message);
+      setIsVoiceUpdateActive(false);
     }
   };
 
@@ -150,11 +161,20 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
     if (!voiceRecorder) return;
     try {
       setIsProcessingVoice(true);
-      const { blob } = await voiceRecorder.stop();
+      const { blob, durationMs, mimeType } = await voiceRecorder.stop();
       setIsVoiceUpdateActive(false);
 
+      if (typeof navigator !== "undefined" && !navigator.onLine && note) {
+        await enqueueAudio(blob, durationMs, note.id);
+        setVoiceErrorMsg(
+          "Perangkat sedang offline. Update suara disimpan di antrean lokal dan akan otomatis dikirim saat online."
+        );
+        return;
+      }
+
+      const ext = getAudioFileExtension(mimeType || blob.type);
       const formData = new FormData();
-      formData.append("audio", blob, "followup.webm");
+      formData.append("audio", blob, `followup.${ext}`);
       formData.append("currentDateISO", new Date().toISOString());
       formData.append("timezoneOffset", "+07:00");
 
@@ -169,9 +189,12 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
         if (updateContent) {
           await handleAddUpdate(updateContent, "voice");
         }
+      } else {
+        setVoiceErrorMsg("Gagal memproses rekaman suara dengan AI. Silakan coba lagi.");
       }
     } catch (err) {
       console.error("Voice update transcription error:", err);
+      setVoiceErrorMsg("Gagal memproses rekaman suara. Periksa koneksi Anda.");
     } finally {
       setIsProcessingVoice(false);
       setVoiceRecorder(null);
@@ -437,7 +460,23 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
 
           {/* Sticky Bottom Bar for Adding Updates */}
           {note && (
-            <div className="p-4 bg-white border-t border-stone-border/50 flex items-center gap-2">
+            <div className="bg-white border-t border-stone-border/50">
+              {voiceErrorMsg && (
+                <div className="px-4 pt-3">
+                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                    <span className="leading-snug flex-1">{voiceErrorMsg}</span>
+                    <button
+                      type="button"
+                      onClick={() => setVoiceErrorMsg(null)}
+                      className="text-red-500 hover:text-red-800"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="p-4 flex items-center gap-2">
               {isVoiceUpdateActive ? (
                 <div className="flex-1 flex items-center justify-between bg-charcoal text-lime px-4 py-2.5 rounded-full">
                   <span className="text-xs font-bold flex items-center gap-2">
@@ -491,6 +530,7 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
                   </button>
                 </>
               )}
+              </div>
             </div>
           )}
         </motion.div>
