@@ -28,7 +28,10 @@ export async function POST(req: NextRequest) {
       keywords: c.keywords,
     }));
 
-    const geminiApiKey = process.env.GEMINI_API_KEY;
+    const geminiApiKey = (process.env.GEMINI_API_KEY || "")
+      .trim()
+      .replace(/^["']+|["']+$/g, "")
+      .trim();
 
     // Fallback if GEMINI_API_KEY is not configured yet
     if (!geminiApiKey) {

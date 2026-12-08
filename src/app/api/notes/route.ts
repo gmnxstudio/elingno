@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, ensureSchema } from "@/db";
 import { notes, categories, noteUpdates } from "@/db/schema";
 import { eq, desc, and, like, or, sql } from "drizzle-orm";
-import { randomUUID } from "crypto";
 
 export async function GET(req: NextRequest) {
   try {
@@ -110,7 +109,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const id = randomUUID();
+    const id = crypto.randomUUID();
     const now = Date.now();
 
     const newNote = {

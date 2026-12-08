@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, ensureSchema } from "@/db";
 import { categories } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
-import { randomUUID } from "crypto";
 
 export async function GET() {
   try {
@@ -32,7 +31,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
     }
 
-    const id = `cat-${randomUUID().slice(0, 8)}`;
+    const id = `cat-${crypto.randomUUID().slice(0, 8)}`;
     const newCat = {
       id,
       name: name.trim(),

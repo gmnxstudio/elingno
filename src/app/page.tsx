@@ -37,6 +37,7 @@ export default function Page() {
 
   // Offline queue status
   const [offlinePendingCount, setOfflinePendingCount] = useState<number>(0);
+  const [dbError, setDbError] = useState<string | null>(null);
 
   // Fetch categories
   const loadCategories = useCallback(async () => {
@@ -45,6 +46,12 @@ export default function Page() {
       if (res.ok) {
         const data = await res.json();
         setCategories(data.categories || []);
+        setDbError(null);
+      } else {
+        const errData = await res.json().catch(() => null);
+        if (errData?.error) {
+          setDbError(errData.error);
+        }
       }
     } catch (err) {
       console.error("Failed to load categories:", err);
@@ -189,6 +196,13 @@ export default function Page() {
       {offlinePendingCount > 0 && (
         <div className="bg-amber-600 text-white px-4 py-1.5 text-center text-[11px] font-bold">
           ⚡ {offlinePendingCount} rekaman offline menunggu sinkronisasi otomatis
+        </div>
+      )}
+
+      {/* Database connectivity warning if hosting env vars are missing */}
+      {dbError && (
+        <div className="mx-5 mt-3 p-3 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold leading-snug">
+          ⚠️ {dbError}
         </div>
       )}
 

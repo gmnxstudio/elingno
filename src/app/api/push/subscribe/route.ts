@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, ensureSchema } from "@/db";
 import { pushSubscriptions } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { randomUUID } from "crypto";
 
 export async function POST(req: NextRequest) {
   try {
@@ -35,7 +34,7 @@ export async function POST(req: NextRequest) {
         .where(eq(pushSubscriptions.endpoint, endpoint));
     } else {
       await db.insert(pushSubscriptions).values({
-        id: randomUUID(),
+        id: crypto.randomUUID(),
         endpoint,
         p256dh: keys.p256dh,
         auth: keys.auth,

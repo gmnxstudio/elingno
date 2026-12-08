@@ -85,7 +85,10 @@ export function CategoryManagerDrawer({
       });
 
       if (!res.ok) {
-        throw new Error("Gagal membuat kategori.");
+        const errPayload = await res.json().catch(() => null);
+        throw new Error(
+          errPayload?.error || `Gagal membuat kategori (HTTP ${res.status}).`
+        );
       }
 
       resetForm();
@@ -100,11 +103,23 @@ export function CategoryManagerDrawer({
 
   const handleDeleteCategory = async (id: string) => {
     if (confirm("Hapus divisi ini? Catatan yang menggunakannya akan dialihkan ke Umum.")) {
+      setErrorMsg(null);
       try {
-        await fetch(`/api/categories?id=${id}`, { method: "DELETE" });
+        const res = await fetch(`/api/categories?id=${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) {
+          const errPayload = await res.json().catch(() => null);
+          throw new Error(
+            errPayload?.error || `Gagal menghapus divisi (HTTP ${res.status}).`
+          );
+        }
         onCategoriesChanged();
-      } catch (err) {
+      } catch (err: unknown) {
         console.error("Delete category error:", err);
+        setErrorMsg(
+          err instanceof Error ? err.message : "Gagal menghapus divisi."
+        );
       }
     }
   };
@@ -241,7 +256,13 @@ export function CategoryManagerDrawer({
                         }`}
                         style={{ backgroundColor: c }}
                       >
-                        {colorHex === c && <Check className="w-3.5 h-3.5 text-charcoal stroke-[3]" />}
+                        {colorHex === c && (
+                          <Check
+                            className={`w-3.5 h-3.5 stroke-[3] ${
+                              c === "#E4F65B" ? "text-charcoal" : "text-white"
+                            }`}
+                          />
+                        )}
                       </button>
                     ))}
                   </div>

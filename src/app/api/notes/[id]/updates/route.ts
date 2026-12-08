@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, ensureSchema } from "@/db";
 import { notes, noteUpdates } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { randomUUID } from "crypto";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -28,7 +27,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
 
     const now = Date.now();
     const updateRecord = {
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       noteId: id,
       content: content.trim(),
       sourceType: (sourceType as "voice" | "manual") || "voice",

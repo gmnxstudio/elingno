@@ -30,7 +30,10 @@ export async function POST(req: NextRequest) {
       keywords: c.keywords,
     }));
 
-    const geminiApiKey = process.env.GEMINI_API_KEY;
+    const geminiApiKey = (process.env.GEMINI_API_KEY || "")
+      .trim()
+      .replace(/^["']+|["']+$/g, "")
+      .trim();
 
     // Graceful fallback for local dev when GEMINI_API_KEY is not yet supplied
     if (!geminiApiKey) {
