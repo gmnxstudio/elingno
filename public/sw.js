@@ -1,4 +1,4 @@
-const CACHE_NAME = "elingno-v3";
+const CACHE_NAME = "elingno-v4";
 const OFFLINE_URLS = [
   "/",
   "/manifest.json",
@@ -88,17 +88,24 @@ self.addEventListener("push", (event) => {
 
   const options = {
     body: data.body,
-    icon: "/icons/icon-192x192.png",
-    badge: "/favicon-96x96.png",
+    icon: data.icon || "/icons/icon-192x192.png",
+    badge: data.badge || "/favicon-96x96.png",
+    tag: data.tag || `elingno-${Date.now()}`,
     vibrate: [200, 100, 200],
     data: data.data || { url: "/" },
-    actions: [
-      { action: "open", title: "Buka Catatan" },
-      { action: "dismiss", title: "Tutup" },
-    ],
   };
 
-  event.waitUntil(self.registration.showNotification(data.title, options));
+  event.waitUntil(
+    self.registration
+      .showNotification(data.title || "Elingno — Pengingat Tugas", options)
+      .catch(() =>
+        self.registration.showNotification(data.title || "Elingno — Pengingat Tugas", {
+          body: data.body,
+          icon: "/icons/icon-192x192.png",
+          data: data.data || { url: "/" },
+        })
+      )
+  );
 });
 
 // Notification click event handler

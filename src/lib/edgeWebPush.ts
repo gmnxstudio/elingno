@@ -116,6 +116,15 @@ export interface VapidConfig {
   privateKey: string;
 }
 
+export class PushDeliveryError extends Error {
+  public statusCode: number;
+  constructor(statusCode: number, message: string) {
+    super(message);
+    this.name = "PushDeliveryError";
+    this.statusCode = statusCode;
+  }
+}
+
 /**
  * Pure Web Crypto (RFC 8291 aes128gcm + RFC 8292 VAPID) Web Push sender
  * compatible with Cloudflare Pages Edge Runtime, Cloudflare Workers, and Node 20+.
@@ -218,12 +227,16 @@ export async function sendEdgeWebPush(
       "Content-Encoding": "aes128gcm",
       "Content-Type": "application/octet-stream",
       TTL: "86400",
+      Urgency: "high",
     },
     body: toArrayBuffer(body),
   });
 
   if (!res.ok && res.status !== 201) {
     const errText = await res.text().catch(() => "");
-    throw new Error(`Push service responded ${res.status}: ${errText.slice(0, 120)}`);
+    throw new PushDeliveryError(
+      res.status,
+      `Push service responded ${res.status}: ${errText.slice(0, 140)}`
+    );
   }
 }

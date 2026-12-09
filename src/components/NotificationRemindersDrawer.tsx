@@ -1,14 +1,31 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Bell, BellRing, Clock, Calendar, CheckCircle2, AlertCircle } from "lucide-react";
+import {
+  X,
+  BellRing,
+  Clock,
+  Check,
+  Loader2,
+  Send,
+} from "lucide-react";
+import {
+  ensureServiceWorkerReady,
+  subscribeAndSyncWebPush,
+} from "@/lib/pushClient";
 import type { Note } from "@/db/schema";
 
 interface NotificationRemindersDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  notes: Array<Note & { categoryName?: string | null; categoryColor?: string | null; updatesCount?: number }>;
+  notes: Array<
+    Note & {
+      categoryName?: string | null;
+      categoryColor?: string | null;
+      updatesCount?: number;
+    }
+  >;
   onSelectNote: (noteId: string) => void;
 }
 
@@ -20,79 +37,183 @@ export function NotificationRemindersDrawer({
 }: NotificationRemindersDrawerProps) {
   const [filter, setFilter] = useState<"all" | "due" | "updates">("all");
   const [pushEnabled, setPushEnabled] = useState<boolean>(false);
+  const [isSubscribing, setIsSubscribing] = useState<boolean>(false);
+  const [isTestingPush, setIsTestingPush] = useState<boolean>(false);
+  const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
   const [pushStatusMsg, setPushStatusMsg] = useState<string | null>(null);
+  const [pushError, setPushError] = useState<boolean>(false);
+
+  // Check current subscription state every time drawer opens
+  useEffect(() => {
+    if (!isOpen || typeof window === "undefined") return;
+    let active = true;
+
+    async function syncState() {
+      if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+        if (active) {
+          setPushEnabled(false);
+          setPushError(true);
+          setPushStatusMsg(
+            "Di iPhone/iOS, buka Elingno dari ikon Home Screen (Add to Home Screen) agar fitur Web Push aktif."
+          );
+        }
+        return;
+      }
+
+      if (Notification.permission === "denied") {
+        if (active) {
+          setPushEnabled(false);
+          setPushError(true);
+          setPushStatusMsg(
+            "Izin notifikasi diblokir di pengaturan perangkat. Aktifkan Notifikasi untuk Elingno di Pengaturan HP Anda."
+          );
+        }
+        return;
+      }
+
+      if (Notification.permission === "granted") {
+        try {
+          const reg = await ensureServiceWorkerReady();
+          const existingSub = await reg.pushManager.getSubscription();
+          if (existingSub) {
+            // Ensure subscription is synced to Turso DB
+            const synced = await subscribeAndSyncWebPush();
+            if (active) {
+              setPushEnabled(true);
+              setCurrentEndpoint(synced.endpoint);
+              setPushError(false);
+              setPushStatusMsg("Push Notifikasi aktif & terhubung ke server.");
+            }
+          } else {
+            // Permission was granted earlier, complete PushManager registration automatically
+            const synced = await subscribeAndSyncWebPush();
+            if (active) {
+              setPushEnabled(true);
+              setCurrentEndpoint(synced.endpoint);
+              setPushError(false);
+              setPushStatusMsg("Push Notifikasi berhasil disinkronkan ke server.");
+            }
+          }
+        } catch (err: unknown) {
+          if (active) {
+            setPushEnabled(false);
+            setPushError(true);
+            setPushStatusMsg(
+              err instanceof Error ? err.message : "Gagal memeriksa status langganan push."
+            );
+          }
+        }
+      }
+    }
+
+    syncState();
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   const handleEnablePush = async () => {
-    if (!("Notification" in window) || !("serviceWorker" in navigator)) {
-      setPushStatusMsg("Browser ini tidak mendukung Web Push Notifications.");
+    if (
+      typeof window === "undefined" ||
+      !("Notification" in window) ||
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window)
+    ) {
+      setPushError(true);
+      setPushStatusMsg(
+        "Web Push hanya aktif pada mode PWA Home Screen di iPhone (iOS 16.4+) atau browser Android/Desktop."
+      );
       return;
     }
 
+    setIsSubscribing(true);
+    setPushError(false);
+    setPushStatusMsg("Meminta izin & menghubungkan ke server push...");
+
     try {
-      const permission = await Notification.requestPermission();
+      const permission =
+        Notification.permission === "granted"
+          ? "granted"
+          : await Notification.requestPermission();
+
       if (permission !== "granted") {
-        setPushStatusMsg("Izin notifikasi ditolak oleh pengguna.");
+        setPushEnabled(false);
+        setPushError(true);
+        setPushStatusMsg(
+          "Izin notifikasi belum diberikan. Izinkan notifikasi di Pengaturan HP Anda."
+        );
         return;
       }
 
-      const registration = await navigator.serviceWorker.ready;
-      let vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
+      const { endpoint } = await subscribeAndSyncWebPush();
+      setCurrentEndpoint(endpoint);
+      setPushEnabled(true);
+      setPushError(false);
+      setPushStatusMsg("Terhubung! Mengirim notifikasi konfirmasi ke HP Anda...");
 
-      if (!vapidKey) {
-        try {
-          const keyRes = await fetch("/api/push/subscribe");
-          if (keyRes.ok) {
-            const keyData = await keyRes.json();
-            if (keyData?.publicKey) {
-              vapidKey = keyData.publicKey;
-            }
-          }
-        } catch {
-          // Ignore runtime key lookup failure
-        }
-      }
-
-      if (!vapidKey) {
-        setPushEnabled(true);
-        setPushStatusMsg("Izin notifikasi aktif di browser (VAPID key server opsional).");
-        return;
-      }
-
-      // Convert VAPID key to Uint8Array
-      const urlBase64ToUint8Array = (base64String: string) => {
-        const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-        const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-        const rawData = window.atob(base64);
-        const outputArray = new Uint8Array(rawData.length);
-        for (let i = 0; i < rawData.length; ++i) {
-          outputArray[i] = rawData.charCodeAt(i);
-        }
-        return outputArray;
-      };
-
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey),
-      });
-
-      const subJSON = subscription.toJSON();
-
-      await fetch("/api/push/subscribe", {
+      // Send immediate confirmation push so the user sees & hears it works
+      const testRes = await fetch("/api/push/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          endpoint: subJSON.endpoint,
-          keys: subJSON.keys,
-          deviceLabel: navigator.userAgent.slice(0, 50),
-        }),
+        body: JSON.stringify({ endpoint }),
       });
 
-      setPushEnabled(true);
-      setPushStatusMsg("Notifikasi Web Push aktif berhasil terhubung ke server.");
+      if (testRes.ok) {
+        setPushStatusMsg(
+          "Notifikasi Web Push aktif! Pesan konfirmasi telah dikirim ke perangkat Anda."
+        );
+      } else {
+        setPushStatusMsg("Notifikasi Web Push aktif & tersimpan di server.");
+      }
     } catch (err: unknown) {
       console.error("Push subscribe error:", err);
-      const msg = err instanceof Error ? err.message : "Gagal mengaktifkan push";
+      const msg =
+        err instanceof Error ? err.message : "Gagal mengaktifkan push notifikasi";
+      setPushError(true);
       setPushStatusMsg(msg);
+    } finally {
+      setIsSubscribing(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    setIsTestingPush(true);
+    setPushError(false);
+    setPushStatusMsg("Mengirim notifikasi tes ke perangkat Anda...");
+
+    try {
+      let endpoint = currentEndpoint;
+      if (!endpoint) {
+        const synced = await subscribeAndSyncWebPush();
+        endpoint = synced.endpoint;
+        setCurrentEndpoint(endpoint);
+      }
+
+      const res = await fetch("/api/push/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data?.error || "Gagal mengirim notifikasi tes.");
+      }
+
+      // Also check any pending due reminders right away
+      fetch("/api/cron/reminders", { method: "POST" }).catch(() => {});
+
+      setPushError(false);
+      setPushStatusMsg(
+        "Notifikasi tes berhasil dikirim! Periksa banner notifikasi di layar atas HP Anda."
+      );
+    } catch (err: unknown) {
+      setPushError(true);
+      setPushStatusMsg(
+        err instanceof Error ? err.message : "Gagal mengirim notifikasi tes."
+      );
+    } finally {
+      setIsTestingPush(false);
     }
   };
 
@@ -107,7 +228,8 @@ export function NotificationRemindersDrawer({
 
   // Filter notes
   const filteredNotes = notes.filter((n) => {
-    if (filter === "due") return n.dueDate && n.dueDate > 0 && n.status !== "done";
+    if (filter === "due")
+      return n.dueDate && n.dueDate > 0 && n.status !== "done";
     if (filter === "updates") return (n.updatesCount || 0) > 0;
     return true;
   });
@@ -156,30 +278,75 @@ export function NotificationRemindersDrawer({
           </div>
 
           {/* Web Push Banner */}
-          <div className="p-4 mx-6 mt-4 rounded-2xl bg-olive text-white flex items-center justify-between shadow-sm">
-            <div className="flex items-center gap-3">
+          <div className="p-4 mx-6 mt-4 rounded-2xl bg-olive text-white flex items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 rounded-full bg-lime text-charcoal flex items-center justify-center flex-shrink-0">
                 <BellRing className="w-4 h-4" />
               </div>
-              <div>
-                <p className="text-xs font-bold leading-tight">Web Push Notification</p>
+              <div className="min-w-0">
+                <p className="text-xs font-bold leading-tight flex items-center gap-1.5">
+                  <span>Web Push Notification</span>
+                  {pushEnabled && (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-lime/20 text-lime text-[10px] font-extrabold">
+                      <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      Aktif
+                    </span>
+                  )}
+                </p>
                 <p className="text-[11px] text-white/70 mt-0.5">
                   Dapatkan bunyi & getar saat tugas mendekati jatuh tempo.
                 </p>
               </div>
             </div>
-            <button
-              onClick={handleEnablePush}
-              className="px-3.5 py-1.5 rounded-full bg-lime text-charcoal font-extrabold text-xs shadow-sm hover:bg-lime/90 active:scale-95 transition-all flex-shrink-0"
-            >
-              {pushEnabled ? "Aktif" : "Aktifkan"}
-            </button>
+
+            {pushEnabled ? (
+              <button
+                type="button"
+                onClick={handleSendTestPush}
+                disabled={isTestingPush}
+                className="px-3.5 py-2 rounded-full bg-lime text-charcoal font-extrabold text-xs shadow-sm hover:bg-lime/90 active:scale-95 transition-all flex-shrink-0 flex items-center gap-1.5"
+              >
+                {isTestingPush ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Mengirim...
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3 h-3" />
+                    Tes Push
+                  </>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleEnablePush}
+                disabled={isSubscribing}
+                className="px-3.5 py-2 rounded-full bg-lime text-charcoal font-extrabold text-xs shadow-sm hover:bg-lime/90 active:scale-95 transition-all flex-shrink-0 flex items-center gap-1.5"
+              >
+                {isSubscribing ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Proses...
+                  </>
+                ) : (
+                  "Aktifkan"
+                )}
+              </button>
+            )}
           </div>
 
           {pushStatusMsg && (
-            <p className="px-6 pt-2 text-[11px] text-charcoal/70 font-medium">
+            <div
+              className={`mx-6 mt-2.5 px-3 py-2 rounded-xl text-[11px] font-semibold leading-snug ${
+                pushError
+                  ? "bg-red-50 text-red-800 border border-red-200"
+                  : "bg-lime/30 text-olive border border-olive/15"
+              }`}
+            >
               {pushStatusMsg}
-            </p>
+            </div>
           )}
 
           {/* Filter Pills */}

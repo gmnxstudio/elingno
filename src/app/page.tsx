@@ -81,11 +81,44 @@ export default function Page() {
     }
   }, [selectedCategoryId, searchQuery]);
 
-  // Initial load
+  // Trigger due-date Web Push reminder check silently
+  const checkDueReminders = useCallback(() => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    fetch("/api/cron/reminders", { method: "POST" }).catch(() => {});
+  }, []);
+
+  // Initial load + deep-link from push notification (?noteId=...)
   useEffect(() => {
     loadCategories();
     loadNotes();
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const deepNoteId = params.get("noteId");
+      if (deepNoteId) {
+        setSelectedNoteId(deepNoteId);
+      }
+    }
   }, [loadCategories, loadNotes]);
+
+  // Periodic & foreground visibility due-date reminder sweep
+  useEffect(() => {
+    const initialTimer = setTimeout(checkDueReminders, 2500);
+    const interval = setInterval(checkDueReminders, 60000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        checkDueReminders();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [checkDueReminders]);
 
   // Check and process offline audio queue
   const processOfflineQueue = useCallback(async () => {
@@ -270,6 +303,7 @@ export default function Page() {
         categories={categories}
         onNoteCreated={() => {
           loadNotes();
+          checkDueReminders();
         }}
         initialRecording={immediateRecording}
       />
@@ -280,6 +314,7 @@ export default function Page() {
         onClose={() => setSelectedNoteId(null)}
         onUpdated={() => {
           loadNotes();
+          checkDueReminders();
         }}
       />
 

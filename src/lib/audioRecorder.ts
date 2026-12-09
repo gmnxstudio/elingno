@@ -11,9 +11,64 @@ export type MicPermissionState =
   | "denied"
   | "unsupported";
 
-// Session-level flag for browsers (like iOS Safari) where navigator.permissions.query('microphone')
-// may not persist or report session grants consistently.
+// Persistent + session flags for browsers (especially iOS Safari / Standalone PWA)
+// where navigator.permissions.query('microphone') returns 'prompt' on every new app launch
+// even after the user already granted microphone access.
+const MIC_AUTH_STORAGE_KEY = "elingno_mic_authorized";
+const MIC_PROMPT_DISMISSED_KEY = "elingno_mic_prompt_dismissed";
+
 let sessionMicGranted = false;
+
+export function hasPersistedMicAuthorization(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(MIC_AUTH_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function isMicPromptDismissed(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return (
+      window.localStorage.getItem(MIC_PROMPT_DISMISSED_KEY) === "1" ||
+      window.localStorage.getItem(MIC_AUTH_STORAGE_KEY) === "1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function markMicPromptDismissed(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MIC_PROMPT_DISMISSED_KEY, "1");
+  } catch {
+    // Ignore private-mode storage restrictions
+  }
+}
+
+export function markMicAuthorized(): void {
+  sessionMicGranted = true;
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MIC_AUTH_STORAGE_KEY, "1");
+    window.localStorage.setItem(MIC_PROMPT_DISMISSED_KEY, "1");
+  } catch {
+    // Ignore private-mode storage restrictions
+  }
+}
+
+export function clearMicAuthorized(): void {
+  sessionMicGranted = false;
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(MIC_AUTH_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function isMobileDevice(): boolean {
   if (typeof window === "undefined" || typeof navigator === "undefined") {
@@ -80,7 +135,7 @@ export function formatMicrophoneError(err: unknown): {
     name === "PermissionDeniedError" ||
     /permission|denied|not allowed/i.test(msg)
   ) {
-    sessionMicGranted = false;
+    clearMicAuthorized();
     return {
       state: "denied",
       message:
@@ -123,27 +178,45 @@ export async function checkMicrophonePermission(): Promise<MicPermissionState> {
     return "unsupported";
   }
 
-  if (sessionMicGranted) {
-    return "granted";
-  }
-
+  // 1. Query standard Permissions API where accurate
   if (navigator.permissions && typeof navigator.permissions.query === "function") {
     try {
       const status = await navigator.permissions.query({
         name: "microphone" as PermissionName,
       });
       if (status.state === "granted") {
-        sessionMicGranted = true;
+        markMicAuthorized();
         return "granted";
       }
       if (status.state === "denied") {
+        clearMicAuthorized();
         return "denied";
       }
-      return "prompt";
     } catch {
-      // Some mobile browsers (older iOS WebKit) throw TypeError for 'microphone' query
-      return "prompt";
+      // Older iOS WebKit may throw TypeError for 'microphone' query
     }
+  }
+
+  // 2. Silent device label check (never triggers an OS prompt; non-empty label proves permission is granted)
+  if (typeof navigator.mediaDevices.enumerateDevices === "function") {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const hasLabeledMic = devices.some(
+        (d) => d.kind === "audioinput" && d.label && d.label.trim().length > 0
+      );
+      if (hasLabeledMic) {
+        markMicAuthorized();
+        return "granted";
+      }
+    } catch {
+      // Ignore enumerateDevices errors
+    }
+  }
+
+  // 3. Respect persisted authorization on iOS Standalone PWA across app restarts
+  if (sessionMicGranted || hasPersistedMicAuthorization()) {
+    sessionMicGranted = true;
+    return "granted";
   }
 
   return "prompt";
@@ -180,7 +253,7 @@ export async function requestMicrophonePermission(): Promise<{
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     // Release stream immediately so microphone hardware isn't held open idle
     stream.getTracks().forEach((track) => track.stop());
-    sessionMicGranted = true;
+    markMicAuthorized();
     return { granted: true, state: "granted" };
   } catch (err: unknown) {
     const formatted = formatMicrophoneError(err);
@@ -270,7 +343,7 @@ export class FactoryAudioRecorder {
       }
     }
 
-    sessionMicGranted = true;
+    markMicAuthorized();
 
     // Set up Web Audio Analyser (optional enhancement; never block recording if AudioContext fails on mobile)
     try {

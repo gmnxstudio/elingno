@@ -89,6 +89,9 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
       if (body[field] !== undefined) {
         if (field === "dueDate") {
           updateData.dueDate = body.dueDate ? Number(body.dueDate) : null;
+          if (body.reminderSent === undefined) {
+            updateData.reminderSent = 0;
+          }
         } else if (field === "progress") {
           updateData.progress = Math.min(100, Math.max(0, Number(body.progress) || 0));
         } else if (field === "reminderSent") {
