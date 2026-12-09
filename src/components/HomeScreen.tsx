@@ -81,14 +81,14 @@ export function HomeScreen({
           {/* Logo Badge */}
           <img
             src="/icons/icon-192x192.png"
-            alt="Logo Elingno"
+            alt="Logo eling'no"
             width={40}
             height={40}
             className="w-10 h-10 rounded-xl object-contain shadow-sm flex-shrink-0"
           />
           <div className="min-w-0">
             <h1 className="text-xl font-extrabold text-charcoal tracking-tightDisplay leading-none truncate">
-              Elingno
+              eling&apos;no
             </h1>
             <p className="text-[10px] font-bold text-charcoal/50 uppercase tracking-wide mt-0.5 truncate">
               Catatan & Pengingat Pabrik

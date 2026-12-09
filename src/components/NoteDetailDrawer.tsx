@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
   Calendar,
@@ -19,6 +18,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { DynamicIcon } from "./DynamicIcon";
+import { SwipeableBottomSheet } from "./SwipeableBottomSheet";
 import {
   FactoryAudioRecorder,
   formatMicrophoneError,
@@ -231,71 +231,128 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
     });
   };
 
-  if (!noteId) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-end justify-center">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-charcoal/60 backdrop-blur-sm"
-          onClick={onClose}
-        />
-
-        {/* Drawer */}
-        <motion.div
-          initial={{ y: "100%" }}
-          animate={{ y: 0 }}
-          exit={{ y: "100%" }}
-          transition={{ type: "spring", damping: 28, stiffness: 300 }}
-          className="relative w-full max-w-lg bg-[#FAF9F5] rounded-t-[34px] shadow-tactileElevated overflow-hidden safe-sheet-max-h flex flex-col z-10"
-        >
-          {/* Grab Handle */}
-          <div className="w-full flex items-center justify-center pt-3 pb-2">
-            <div className="w-12 h-1.5 rounded-full bg-charcoal/20" />
-          </div>
-
-          {/* Header */}
-          <div className="px-6 py-2.5 flex items-center justify-between border-b border-stone-border/40">
-            <div className="flex items-center gap-2">
-              {note?.categoryName && (
-                <span
-                  className="px-2.5 py-0.5 rounded-full text-[11px] font-bold flex items-center gap-1 text-charcoal border border-charcoal/10"
-                  style={{ backgroundColor: note.categoryColor || "#E4F65B" }}
+    <SwipeableBottomSheet
+      isOpen={Boolean(noteId)}
+      onClose={onClose}
+      roundedClassName="rounded-t-[34px]"
+      bodyClassName="p-6 space-y-5"
+      header={
+        <>
+            {/* Header */}
+            <div className="px-6 py-2.5 flex items-center justify-between border-b border-stone-border/40">
+              <div className="flex items-center gap-2">
+                {note?.categoryName && (
+                  <span
+                    className="px-2.5 py-0.5 rounded-full text-[11px] font-bold flex items-center gap-1 text-charcoal border border-charcoal/10"
+                    style={{ backgroundColor: note.categoryColor || "#E4F65B" }}
+                  >
+                    <DynamicIcon name={note.categoryIcon || "Tag"} size={10} />
+                    {note.categoryName}
+                  </span>
+                )}
+                {note?.priority === "high" && (
+                  <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wider">
+                    Penting!
+                  </span>
+                )}
+              </div>
+  
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleDeleteNote}
+                  className="w-8 h-8 rounded-full bg-stone-surface text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors"
+                  title="Hapus Catatan"
                 >
-                  <DynamicIcon name={note.categoryIcon || "Tag"} size={10} />
-                  {note.categoryName}
-                </span>
-              )}
-              {note?.priority === "high" && (
-                <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wider">
-                  Penting!
-                </span>
-              )}
+                  <Trash2 className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={onClose}
+                  className="w-8 h-8 rounded-full bg-stone-surface text-charcoal/70 hover:text-charcoal flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
+        </>
+      }
+      footer={
+        note ? (
+            <div className="bg-white border-t border-stone-border/50">
+              {voiceErrorMsg && (
+                <div className="px-4 pt-3">
+                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                    <span className="leading-snug flex-1">{voiceErrorMsg}</span>
+                    <button
+                      type="button"
+                      onClick={() => setVoiceErrorMsg(null)}
+                      className="text-red-500 hover:text-red-800"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="px-4 pt-3 safe-pb-bar flex items-center gap-2">
+              {isVoiceUpdateActive ? (
+                <div className="flex-1 flex items-center justify-between bg-charcoal text-lime px-4 py-2.5 rounded-full">
+                  <span className="text-xs font-bold flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                    Merekam follow-up suara...
+                  </span>
+                  <button
+                    onClick={handleStopVoiceUpdate}
+                    className="px-3 py-1 bg-lime text-charcoal font-bold text-xs rounded-full"
+                  >
+                    Selesai
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <input
+                    type="text"
+                    value={newUpdateText}
+                    onChange={(e) => setNewUpdateText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleAddUpdate(newUpdateText, "manual");
+                      }
+                    }}
+                    placeholder="Tulis update lapangan..."
+                    className="flex-1 px-4 py-2.5 rounded-full bg-stone-surface/70 border border-transparent focus:border-stone-border focus:bg-white text-xs font-medium text-charcoal outline-none transition-all"
+                  />
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleDeleteNote}
-                className="w-8 h-8 rounded-full bg-stone-surface text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors"
-                title="Hapus Catatan"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-              <button
-                onClick={onClose}
-                className="w-8 h-8 rounded-full bg-stone-surface text-charcoal/70 hover:text-charcoal flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
+                  <button
+                    type="button"
+                    onClick={handleStartVoiceUpdate}
+                    disabled={isProcessingVoice}
+                    className="w-10 h-10 rounded-full bg-stone-surface text-charcoal flex items-center justify-center hover:bg-stone-border active:scale-95 transition-all flex-shrink-0"
+                    title="Rekam update suara"
+                  >
+                    {isProcessingVoice ? (
+                      <span className="w-4 h-4 rounded-full border-2 border-charcoal border-t-transparent animate-spin" />
+                    ) : (
+                      <Mic className="w-4 h-4" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleAddUpdate(newUpdateText, "manual")}
+                    disabled={!newUpdateText.trim() || isSubmittingUpdate}
+                    className="w-10 h-10 rounded-full bg-charcoal text-lime disabled:opacity-40 flex items-center justify-center hover:bg-charcoal/90 active:scale-95 transition-all flex-shrink-0 shadow-sm"
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+              </div>
             </div>
-          </div>
-
-          {/* Body Content */}
-          <div className="p-6 overflow-y-auto flex-1 space-y-5">
+          ) : null
+      }
+    >
             {loading ? (
               <div className="py-12 flex justify-center items-center">
                 <div className="w-8 h-8 rounded-full border-2 border-charcoal border-t-lime animate-spin" />
@@ -461,85 +518,7 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
                 </div>
               </>
             ) : null}
-          </div>
-
-          {/* Sticky Bottom Bar for Adding Updates */}
-          {note && (
-            <div className="bg-white border-t border-stone-border/50">
-              {voiceErrorMsg && (
-                <div className="px-4 pt-3">
-                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
-                    <span className="leading-snug flex-1">{voiceErrorMsg}</span>
-                    <button
-                      type="button"
-                      onClick={() => setVoiceErrorMsg(null)}
-                      className="text-red-500 hover:text-red-800"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
-              <div className="px-4 pt-3 safe-pb-bar flex items-center gap-2">
-              {isVoiceUpdateActive ? (
-                <div className="flex-1 flex items-center justify-between bg-charcoal text-lime px-4 py-2.5 rounded-full">
-                  <span className="text-xs font-bold flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-                    Merekam follow-up suara...
-                  </span>
-                  <button
-                    onClick={handleStopVoiceUpdate}
-                    className="px-3 py-1 bg-lime text-charcoal font-bold text-xs rounded-full"
-                  >
-                    Selesai
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <input
-                    type="text"
-                    value={newUpdateText}
-                    onChange={(e) => setNewUpdateText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        handleAddUpdate(newUpdateText, "manual");
-                      }
-                    }}
-                    placeholder="Tulis update lapangan..."
-                    className="flex-1 px-4 py-2.5 rounded-full bg-stone-surface/70 border border-transparent focus:border-stone-border focus:bg-white text-xs font-medium text-charcoal outline-none transition-all"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={handleStartVoiceUpdate}
-                    disabled={isProcessingVoice}
-                    className="w-10 h-10 rounded-full bg-stone-surface text-charcoal flex items-center justify-center hover:bg-stone-border active:scale-95 transition-all flex-shrink-0"
-                    title="Rekam update suara"
-                  >
-                    {isProcessingVoice ? (
-                      <span className="w-4 h-4 rounded-full border-2 border-charcoal border-t-transparent animate-spin" />
-                    ) : (
-                      <Mic className="w-4 h-4" />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleAddUpdate(newUpdateText, "manual")}
-                    disabled={!newUpdateText.trim() || isSubmittingUpdate}
-                    className="w-10 h-10 rounded-full bg-charcoal text-lime disabled:opacity-40 flex items-center justify-center hover:bg-charcoal/90 active:scale-95 transition-all flex-shrink-0 shadow-sm"
-                  >
-                    <Send className="w-4 h-4" />
-                  </button>
-                </>
-              )}
-              </div>
-            </div>
-          )}
-        </motion.div>
-      </div>
-    </AnimatePresence>
+          
+    </SwipeableBottomSheet>
   );
 }

@@ -28,6 +28,7 @@ import {
 import { enqueueAudio } from "@/lib/offlineQueue";
 import { WaveformVisualizer } from "./WaveformVisualizer";
 import { DynamicIcon } from "./DynamicIcon";
+import { SwipeableBottomSheet } from "./SwipeableBottomSheet";
 import type { Category } from "@/db/schema";
 
 interface VoiceRecorderSheetProps {
@@ -305,84 +306,61 @@ export function VoiceRecorderSheet({
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
 
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-end justify-center">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-charcoal/60 backdrop-blur-sm"
-          onClick={onClose}
-        />
-
-        {/* Drawer Content */}
-        <motion.div
-          initial={{ y: "100%" }}
-          animate={{ y: 0 }}
-          exit={{ y: "100%" }}
-          transition={{ type: "spring", damping: 28, stiffness: 300 }}
-          className="relative w-full max-w-lg bg-[#FAF9F5] rounded-t-[34px] shadow-tactileElevated overflow-hidden safe-sheet-max-h flex flex-col z-10"
-        >
-          {/* Grab Handle */}
-          <div className="w-full flex items-center justify-center pt-3 pb-2">
-            <div className="w-12 h-1.5 rounded-full bg-charcoal/20" />
+    <SwipeableBottomSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      bodyClassName="p-6 safe-pb-sheet flex flex-col"
+      header={
+        <div className="px-6 py-2 flex items-center justify-between border-b border-stone-border/40">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-lime border border-charcoal/20" />
+            <h3 className="text-lg font-bold text-charcoal tracking-tight">
+              {reviewReady ? "Tinjau Catatan AI" : "Catat Operasional"}
+            </h3>
           </div>
 
-          {/* Drawer Header */}
-          <div className="px-6 py-2 flex items-center justify-between border-b border-stone-border/40">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-lime border border-charcoal/20" />
-              <h3 className="text-lg font-bold text-charcoal tracking-tight">
-                {reviewReady ? "Tinjau Catatan AI" : "Catat Operasional"}
-              </h3>
-            </div>
+          <div className="flex items-center gap-2">
+            {!reviewReady && !isRecording && !isProcessing && (
+              <div className="flex items-center bg-stone-surface p-1 rounded-full text-xs font-semibold">
+                <button
+                  onClick={() => setMode("voice")}
+                  className={`px-3 py-1 rounded-full transition-all flex items-center gap-1 ${
+                    mode === "voice"
+                      ? "bg-charcoal text-white shadow-sm"
+                      : "text-charcoal/70 hover:text-charcoal"
+                  }`}
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                  Suara
+                </button>
+                <button
+                  onClick={() => {
+                    setMode("manual");
+                    setReviewReady(true);
+                  }}
+                  className={`px-3 py-1 rounded-full transition-all flex items-center gap-1 ${
+                    mode === "manual"
+                      ? "bg-charcoal text-white shadow-sm"
+                      : "text-charcoal/70 hover:text-charcoal"
+                  }`}
+                >
+                  <Type className="w-3.5 h-3.5" />
+                  Ketik
+                </button>
+              </div>
+            )}
 
-            <div className="flex items-center gap-2">
-              {!reviewReady && !isRecording && !isProcessing && (
-                <div className="flex items-center bg-stone-surface p-1 rounded-full text-xs font-semibold">
-                  <button
-                    onClick={() => setMode("voice")}
-                    className={`px-3 py-1 rounded-full transition-all flex items-center gap-1 ${
-                      mode === "voice"
-                        ? "bg-charcoal text-white shadow-sm"
-                        : "text-charcoal/70 hover:text-charcoal"
-                    }`}
-                  >
-                    <Mic className="w-3.5 h-3.5" />
-                    Suara
-                  </button>
-                  <button
-                    onClick={() => {
-                      setMode("manual");
-                      setReviewReady(true);
-                    }}
-                    className={`px-3 py-1 rounded-full transition-all flex items-center gap-1 ${
-                      mode === "manual"
-                        ? "bg-charcoal text-white shadow-sm"
-                        : "text-charcoal/70 hover:text-charcoal"
-                    }`}
-                  >
-                    <Type className="w-3.5 h-3.5" />
-                    Ketik
-                  </button>
-                </div>
-              )}
-
-              <button
-                onClick={onClose}
-                className="w-8 h-8 rounded-full bg-stone-surface flex items-center justify-center text-charcoal/70 hover:text-charcoal"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <button
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-stone-surface flex items-center justify-center text-charcoal/70 hover:text-charcoal"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-
-          {/* Drawer Body */}
-          <div className="p-6 safe-pb-sheet overflow-y-auto flex-1 flex flex-col">
+        </div>
+      }
+    >
             {errorMsg && (
               <div className="mb-4 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-sm flex items-start gap-2.5">
                 <AlertCircle className="w-5 h-5 flex-shrink-0 text-red-600 mt-0.5" />
@@ -661,9 +639,6 @@ export function VoiceRecorderSheet({
                 </div>
               </div>
             )}
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </SwipeableBottomSheet>
   );
 }

@@ -133,7 +133,7 @@ export async function POST(req: NextRequest) {
       },
     };
 
-    const systemInstruction = `Anda adalah sekretaris eksekutif operasional pabrik dan industri manufaktur di Indonesia ("Elingno").
+    const systemInstruction = `Anda adalah sekretaris eksekutif operasional pabrik dan industri manufaktur di Indonesia ("eling'no").
 Anda menerima rekaman audio suara langsung dari operator / manajer lapangan di lantai produksi yang bising.
 
 TUGAS ANDA:

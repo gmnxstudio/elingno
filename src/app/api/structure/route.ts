@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
       },
     };
 
-    const systemInstruction = `Anda adalah sekretaris eksekutif operasional pabrik dan industri manufaktur di Indonesia ("Elingno").
+    const systemInstruction = `Anda adalah sekretaris eksekutif operasional pabrik dan industri manufaktur di Indonesia ("eling'no").
 Tugas Anda merapikan transkrip suara kasar pekerja/manajer pabrik menjadi catatan kerja terstruktur dan presisi.
 
 ATURAN WAJIB:

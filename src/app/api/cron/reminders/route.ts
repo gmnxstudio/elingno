@@ -83,7 +83,7 @@ async function dispatchDueReminders() {
       : "";
 
     const payload = JSON.stringify({
-      title: "Elingno — Pengingat Tugas",
+      title: "eling'no — Pengingat Tugas",
       body: dueTimeWib
         ? `Jatuh tempo pukul ${dueTimeWib} WIB: ${note.title}`
         : `Segera tindak lanjuti: ${note.title}`,

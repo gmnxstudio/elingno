@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = JSON.stringify({
-      title: "Elingno — Notifikasi Aktif",
+      title: "eling'no — Notifikasi Aktif",
       body: "Pengingat tugas & jadwal kerja lapangan siap dikirim ke perangkat Anda.",
       icon: "/icons/icon-192x192.png",
       badge: "/favicon-96x96.png",

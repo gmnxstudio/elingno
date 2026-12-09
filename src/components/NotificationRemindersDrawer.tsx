@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
   BellRing,
@@ -14,6 +13,7 @@ import {
   ensureServiceWorkerReady,
   subscribeAndSyncWebPush,
 } from "@/lib/pushClient";
+import { SwipeableBottomSheet } from "./SwipeableBottomSheet";
 import type { Note } from "@/db/schema";
 
 interface NotificationRemindersDrawerProps {
@@ -54,7 +54,7 @@ export function NotificationRemindersDrawer({
           setPushEnabled(false);
           setPushError(true);
           setPushStatusMsg(
-            "Di iPhone/iOS, buka Elingno dari ikon Home Screen (Add to Home Screen) agar fitur Web Push aktif."
+            "Di iPhone/iOS, buka eling'no dari ikon Home Screen (Add to Home Screen) agar fitur Web Push aktif."
           );
         }
         return;
@@ -65,7 +65,7 @@ export function NotificationRemindersDrawer({
           setPushEnabled(false);
           setPushError(true);
           setPushStatusMsg(
-            "Izin notifikasi diblokir di pengaturan perangkat. Aktifkan Notifikasi untuk Elingno di Pengaturan HP Anda."
+            "Izin notifikasi diblokir di pengaturan perangkat. Aktifkan Notifikasi untuk eling'no di Pengaturan HP Anda."
           );
         }
         return;
@@ -234,157 +234,138 @@ export function NotificationRemindersDrawer({
     return true;
   });
 
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-end justify-center">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-charcoal/60 backdrop-blur-sm"
-          onClick={onClose}
-        />
-
-        {/* Drawer */}
-        <motion.div
-          initial={{ y: "100%" }}
-          animate={{ y: 0 }}
-          exit={{ y: "100%" }}
-          transition={{ type: "spring", damping: 28, stiffness: 300 }}
-          className="relative w-full max-w-lg bg-[#FAF9F5] rounded-t-[36px] shadow-tactileElevated overflow-hidden safe-sheet-max-h flex flex-col z-10"
-        >
-          {/* Grab Handle */}
-          <div className="w-full flex items-center justify-center pt-3 pb-2">
-            <div className="w-12 h-1.5 rounded-full bg-charcoal/20" />
-          </div>
-
-          {/* Header */}
-          <div className="px-6 py-2.5 flex items-center justify-between border-b border-stone-border/40">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-lime border border-charcoal/20" />
-              <h3 className="text-lg font-bold text-charcoal tracking-tight">
-                Pengingat & Notifikasi
-              </h3>
-            </div>
-            <button
-              onClick={onClose}
-              className="w-8 h-8 rounded-full bg-stone-surface text-charcoal/70 hover:text-charcoal flex items-center justify-center"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Web Push Banner */}
-          <div className="p-4 mx-6 mt-4 rounded-2xl bg-olive text-white flex items-center justify-between gap-3 shadow-sm">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-lime text-charcoal flex items-center justify-center flex-shrink-0">
-                <BellRing className="w-4 h-4" />
+    <SwipeableBottomSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      roundedClassName="rounded-t-[36px]"
+      bodyClassName="p-6 safe-pb-sheet space-y-2.5"
+      header={
+        <>
+            {/* Header */}
+            <div className="px-6 py-2.5 flex items-center justify-between border-b border-stone-border/40">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-lime border border-charcoal/20" />
+                <h3 className="text-lg font-bold text-charcoal tracking-tight">
+                  Pengingat & Notifikasi
+                </h3>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold leading-tight flex items-center gap-1.5">
-                  <span>Web Push Notification</span>
-                  {pushEnabled && (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-lime/20 text-lime text-[10px] font-extrabold">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                      Aktif
-                    </span>
+              <button
+                onClick={onClose}
+                className="w-8 h-8 rounded-full bg-stone-surface text-charcoal/70 hover:text-charcoal flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+  
+            {/* Web Push Banner */}
+            <div className="p-4 mx-6 mt-4 rounded-2xl bg-olive text-white flex items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-lime text-charcoal flex items-center justify-center flex-shrink-0">
+                  <BellRing className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold leading-tight flex items-center gap-1.5">
+                    <span>Web Push Notification</span>
+                    {pushEnabled && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-lime/20 text-lime text-[10px] font-extrabold">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        Aktif
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[11px] text-white/70 mt-0.5">
+                    Dapatkan bunyi & getar saat tugas mendekati jatuh tempo.
+                  </p>
+                </div>
+              </div>
+  
+              {pushEnabled ? (
+                <button
+                  type="button"
+                  onClick={handleSendTestPush}
+                  disabled={isTestingPush}
+                  className="px-3.5 py-2 rounded-full bg-lime text-charcoal font-extrabold text-xs shadow-sm hover:bg-lime/90 active:scale-95 transition-all flex-shrink-0 flex items-center gap-1.5"
+                >
+                  {isTestingPush ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Mengirim...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3 h-3" />
+                      Tes Push
+                    </>
                   )}
-                </p>
-                <p className="text-[11px] text-white/70 mt-0.5">
-                  Dapatkan bunyi & getar saat tugas mendekati jatuh tempo.
-                </p>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleEnablePush}
+                  disabled={isSubscribing}
+                  className="px-3.5 py-2 rounded-full bg-lime text-charcoal font-extrabold text-xs shadow-sm hover:bg-lime/90 active:scale-95 transition-all flex-shrink-0 flex items-center gap-1.5"
+                >
+                  {isSubscribing ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Proses...
+                    </>
+                  ) : (
+                    "Aktifkan"
+                  )}
+                </button>
+              )}
+            </div>
+  
+            {pushStatusMsg && (
+              <div
+                className={`mx-6 mt-2.5 px-3 py-2 rounded-xl text-[11px] font-semibold leading-snug ${
+                  pushError
+                    ? "bg-red-50 text-red-800 border border-red-200"
+                    : "bg-lime/30 text-olive border border-olive/15"
+                }`}
+              >
+                {pushStatusMsg}
               </div>
-            </div>
-
-            {pushEnabled ? (
-              <button
-                type="button"
-                onClick={handleSendTestPush}
-                disabled={isTestingPush}
-                className="px-3.5 py-2 rounded-full bg-lime text-charcoal font-extrabold text-xs shadow-sm hover:bg-lime/90 active:scale-95 transition-all flex-shrink-0 flex items-center gap-1.5"
-              >
-                {isTestingPush ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Mengirim...
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-3 h-3" />
-                    Tes Push
-                  </>
-                )}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleEnablePush}
-                disabled={isSubscribing}
-                className="px-3.5 py-2 rounded-full bg-lime text-charcoal font-extrabold text-xs shadow-sm hover:bg-lime/90 active:scale-95 transition-all flex-shrink-0 flex items-center gap-1.5"
-              >
-                {isSubscribing ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Proses...
-                  </>
-                ) : (
-                  "Aktifkan"
-                )}
-              </button>
             )}
-          </div>
-
-          {pushStatusMsg && (
-            <div
-              className={`mx-6 mt-2.5 px-3 py-2 rounded-xl text-[11px] font-semibold leading-snug ${
-                pushError
-                  ? "bg-red-50 text-red-800 border border-red-200"
-                  : "bg-lime/30 text-olive border border-olive/15"
-              }`}
-            >
-              {pushStatusMsg}
+  
+            {/* Filter Pills */}
+            <div className="px-6 pt-3 pb-1 flex items-center gap-2">
+              <button
+                onClick={() => setFilter("all")}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
+                  filter === "all"
+                    ? "bg-charcoal text-white shadow-sm"
+                    : "bg-white text-charcoal/70 border border-stone-border"
+                }`}
+              >
+                Semua
+              </button>
+              <button
+                onClick={() => setFilter("due")}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
+                  filter === "due"
+                    ? "bg-charcoal text-white shadow-sm"
+                    : "bg-white text-charcoal/70 border border-stone-border"
+                }`}
+              >
+                Jatuh Tempo
+              </button>
+              <button
+                onClick={() => setFilter("updates")}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
+                  filter === "updates"
+                    ? "bg-charcoal text-white shadow-sm"
+                    : "bg-white text-charcoal/70 border border-stone-border"
+                }`}
+              >
+                Update Thread
+              </button>
             </div>
-          )}
-
-          {/* Filter Pills */}
-          <div className="px-6 pt-3 pb-1 flex items-center gap-2">
-            <button
-              onClick={() => setFilter("all")}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-                filter === "all"
-                  ? "bg-charcoal text-white shadow-sm"
-                  : "bg-white text-charcoal/70 border border-stone-border"
-              }`}
-            >
-              Semua
-            </button>
-            <button
-              onClick={() => setFilter("due")}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-                filter === "due"
-                  ? "bg-charcoal text-white shadow-sm"
-                  : "bg-white text-charcoal/70 border border-stone-border"
-              }`}
-            >
-              Jatuh Tempo
-            </button>
-            <button
-              onClick={() => setFilter("updates")}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-                filter === "updates"
-                  ? "bg-charcoal text-white shadow-sm"
-                  : "bg-white text-charcoal/70 border border-stone-border"
-              }`}
-            >
-              Update Thread
-            </button>
-          </div>
-
-          {/* List */}
-          <div className="p-6 safe-pb-sheet overflow-y-auto flex-1 space-y-2.5">
+        </>
+      }
+    >
             {filteredNotes.length > 0 ? (
               filteredNotes.map((n) => (
                 <div
@@ -432,9 +413,6 @@ export function NotificationRemindersDrawer({
                 Tidak ada notifikasi atau pengingat aktif dalam filter ini.
               </div>
             )}
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </SwipeableBottomSheet>
   );
 }

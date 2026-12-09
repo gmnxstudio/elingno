@@ -1,4 +1,4 @@
-const CACHE_NAME = "elingno-v4";
+const CACHE_NAME = "elingno-v5";
 const OFFLINE_URLS = [
   "/",
   "/manifest.json",
@@ -73,7 +73,7 @@ self.addEventListener("fetch", (event) => {
 // Push notification receiver
 self.addEventListener("push", (event) => {
   let data = {
-    title: "Elingno — Pengingat Tugas",
+    title: "eling'no — Pengingat Tugas",
     body: "Ada catatan operasional yang membutuhkan perhatian Anda.",
     data: { url: "/" },
   };
@@ -97,9 +97,9 @@ self.addEventListener("push", (event) => {
 
   event.waitUntil(
     self.registration
-      .showNotification(data.title || "Elingno — Pengingat Tugas", options)
+      .showNotification(data.title || "eling'no — Pengingat Tugas", options)
       .catch(() =>
-        self.registration.showNotification(data.title || "Elingno — Pengingat Tugas", {
+        self.registration.showNotification(data.title || "eling'no — Pengingat Tugas", {
           body: data.body,
           icon: "/icons/icon-192x192.png",
           data: data.data || { url: "/" },

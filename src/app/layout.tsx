@@ -11,14 +11,14 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Elingno — Asisten Catatan & Pengingat Kerja",
+  title: "eling'no — Asisten Catatan & Pengingat Kerja",
   description:
     "Asisten eksekutif catatan suara & pengingat kerja pabrik otomatis, terstruktur, dan presisi.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Elingno",
+    title: "eling'no",
   },
   icons: {
     icon: [

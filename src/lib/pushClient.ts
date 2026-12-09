@@ -89,7 +89,7 @@ export async function subscribeAndSyncWebPush(): Promise<{
     !("PushManager" in window)
   ) {
     throw new Error(
-      "Web Push belum didukung di tab browser ini. Di iPhone, buka Elingno melalui ikon Home Screen (Add to Home Screen)."
+      "Web Push belum didukung di tab browser ini. Di iPhone, buka eling'no melalui ikon Home Screen (Add to Home Screen)."
     );
   }
 
