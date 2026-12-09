@@ -5,29 +5,37 @@ const PUBLIC_NON_SECRET_DEFAULTS: Record<string, string> = {
   VAPID_SUBJECT: "mailto:gmnx.studio@gmail.com",
 };
 
+const CLOUDFLARE_CONTEXT_SYMBOLS = [
+  "__cloudflare-request-context__", // @cloudflare/next-on-pages (Cloudflare Pages)
+  "__cloudflare-context__", // @opennextjs/cloudflare (Cloudflare Workers)
+];
+
 /**
  * Reads server-side environment variables seamlessly across:
- * 1. Cloudflare Workers / OpenNext (`globalThis[Symbol.for("__cloudflare-context__")].env`)
- * 2. Standard Node.js / Vercel / local `.env.local` (`process.env`)
- * 3. Non-secret public configuration defaults (immune to Wrangler plaintext var resets)
+ * 1. Cloudflare Pages (`Symbol.for("__cloudflare-request-context__").env`)
+ * 2. Cloudflare Workers (`Symbol.for("__cloudflare-context__").env`)
+ * 3. Standard Node.js / Vercel / Edge `process.env`
+ * 4. Non-secret public configuration defaults
  *
- * Also strips accidental surrounding quotes ("..." or '...') and whitespace.
+ * Strips accidental surrounding quotes ("..." or '...') and whitespace.
  */
 export function getServerEnv(key: string): string {
-  try {
-    const cfSymbol = Symbol.for("__cloudflare-context__");
-    const cfContext = (
-      globalThis as unknown as Record<
-        symbol,
-        { env?: Record<string, unknown> } | undefined
-      >
-    )[cfSymbol];
-    const cfVal = cfContext?.env?.[key];
-    if (typeof cfVal === "string" && cfVal.trim().length > 0) {
-      return cfVal.trim().replace(/^["']+|["']+$/g, "").trim();
+  for (const symName of CLOUDFLARE_CONTEXT_SYMBOLS) {
+    try {
+      const sym = Symbol.for(symName);
+      const ctx = (
+        globalThis as unknown as Record<
+          symbol,
+          { env?: Record<string, unknown> } | undefined
+        >
+      )[sym];
+      const val = ctx?.env?.[key];
+      if (typeof val === "string" && val.trim().length > 0) {
+        return val.trim().replace(/^["']+|["']+$/g, "").trim();
+      }
+    } catch {
+      // Ignore outside Cloudflare runtime
     }
-  } catch {
-    // Ignore when running outside Cloudflare Workers context
   }
 
   if (typeof process !== "undefined" && process.env) {

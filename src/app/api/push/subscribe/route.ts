@@ -4,6 +4,8 @@ import { pushSubscriptions } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getServerEnv } from "@/lib/serverEnv";
 
+export const runtime = "edge";
+
 export async function GET() {
   const publicKey =
     getServerEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY") || getServerEnv("VAPID_PUBLIC_KEY");

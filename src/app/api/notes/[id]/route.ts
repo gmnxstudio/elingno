@@ -3,6 +3,8 @@ import { db, ensureSchema } from "@/db";
 import { notes, categories, noteUpdates } from "@/db/schema";
 import { eq, asc } from "drizzle-orm";
 
+export const runtime = "edge";
+
 interface RouteParams {
   params: Promise<{ id: string }>;
 }

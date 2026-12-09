@@ -3,11 +3,10 @@ import { GoogleGenerativeAI, SchemaType, type GenerationConfig } from "@google/g
 import { getCategoriesSafe } from "@/db";
 import { getServerEnv } from "@/lib/serverEnv";
 
+export const runtime = "edge";
+
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
-  if (typeof Buffer !== "undefined") {
-    return Buffer.from(bytes).toString("base64");
-  }
   let binary = "";
   const chunkSize = 0x8000;
   for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -30,7 +29,7 @@ function normalizeAudioMime(rawType: string, fileName?: string): string {
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: NodeJS.Timeout;
+  let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
   });

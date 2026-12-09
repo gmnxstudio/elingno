@@ -3,6 +3,8 @@ import { ensureSchema, getDb } from "@/db";
 import { categories } from "@/db/schema";
 import { getServerEnv } from "@/lib/serverEnv";
 
+export const runtime = "edge";
+
 export async function GET() {
   const envStatus = {
     TURSO_DATABASE_URL: Boolean(getServerEnv("TURSO_DATABASE_URL")),

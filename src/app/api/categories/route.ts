@@ -3,6 +3,8 @@ import { db, ensureSchema } from "@/db";
 import { categories } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 
+export const runtime = "edge";
+
 export async function GET() {
   try {
     await ensureSchema();

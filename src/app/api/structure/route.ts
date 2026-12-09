@@ -3,8 +3,10 @@ import { GoogleGenerativeAI, SchemaType, type GenerationConfig } from "@google/g
 import { getCategoriesSafe } from "@/db";
 import { getServerEnv } from "@/lib/serverEnv";
 
+export const runtime = "edge";
+
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: NodeJS.Timeout;
+  let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
   });

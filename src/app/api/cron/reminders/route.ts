@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, ensureSchema } from "@/db";
 import { notes, pushSubscriptions } from "@/db/schema";
 import { eq, ne, lte, and } from "drizzle-orm";
-import webPush from "web-push";
+import { sendEdgeWebPush } from "@/lib/edgeWebPush";
 import { getServerEnv } from "@/lib/serverEnv";
+
+export const runtime = "edge";
 
 export async function GET(req: NextRequest) {
   try {
@@ -49,8 +51,6 @@ export async function GET(req: NextRequest) {
     let sentCount = 0;
 
     if (vapidPublicKey && vapidPrivateKey && subs.length > 0) {
-      webPush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
-
       for (const note of pendingNotes) {
         const payload = JSON.stringify({
           title: "Elingno — Pengingat Tugas",
@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
 
         for (const sub of subs) {
           try {
-            await webPush.sendNotification(
+            await sendEdgeWebPush(
               {
                 endpoint: sub.endpoint,
                 keys: {
@@ -73,7 +73,12 @@ export async function GET(req: NextRequest) {
                   auth: sub.auth,
                 },
               },
-              payload
+              payload,
+              {
+                subject: vapidSubject,
+                publicKey: vapidPublicKey,
+                privateKey: vapidPrivateKey,
+              }
             );
             sentCount++;
           } catch (pushErr: unknown) {
