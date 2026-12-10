@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { DynamicIcon } from "./DynamicIcon";
 import { SwipeableBottomSheet } from "./SwipeableBottomSheet";
+import { getContrastTextClass } from "@/lib/colorContrast";
 import {
   FactoryAudioRecorder,
   formatMicrophoneError,
@@ -244,7 +245,9 @@ export function NoteDetailDrawer({ noteId, onClose, onUpdated }: NoteDetailDrawe
               <div className="flex items-center gap-2">
                 {note?.categoryName && (
                   <span
-                    className="px-2.5 py-0.5 rounded-full text-[11px] font-bold flex items-center gap-1 text-charcoal border border-charcoal/10"
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold flex items-center gap-1 border border-charcoal/10 ${getContrastTextClass(
+                      note.categoryColor
+                    )}`}
                     style={{ backgroundColor: note.categoryColor || "#E4F65B" }}
                   >
                     <DynamicIcon name={note.categoryIcon || "Tag"} size={10} />

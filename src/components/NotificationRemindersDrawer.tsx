@@ -14,6 +14,7 @@ import {
   subscribeAndSyncWebPush,
 } from "@/lib/pushClient";
 import { SwipeableBottomSheet } from "./SwipeableBottomSheet";
+import { getContrastTextClass } from "@/lib/colorContrast";
 import type { Note } from "@/db/schema";
 
 interface NotificationRemindersDrawerProps {
@@ -378,7 +379,9 @@ export function NotificationRemindersDrawer({
                 >
                   <div className="flex items-center justify-between text-xs">
                     <span
-                      className="px-2.5 py-0.5 rounded-full text-[10px] font-bold text-charcoal border border-charcoal/10"
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-charcoal/10 ${getContrastTextClass(
+                        n.categoryColor
+                      )}`}
                       style={{ backgroundColor: n.categoryColor || "#E4F65B" }}
                     >
                       @{n.categoryName || "Umum"}

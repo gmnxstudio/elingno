@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Clock, Calendar as CalendarIcon, CheckCircle2, AlertCircle } from "lucide-react";
 import { DynamicIcon } from "./DynamicIcon";
+import { getContrastTextClass } from "@/lib/colorContrast";
 import type { Note } from "@/db/schema";
 
 interface NoteItem extends Note {
@@ -218,7 +219,9 @@ export function TimelineScreen({
                         >
                           <div className="flex items-center justify-between">
                             <span
-                              className="px-2.5 py-0.5 rounded-full text-[10px] font-bold text-charcoal border border-charcoal/10"
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-charcoal/10 ${getContrastTextClass(
+                                note.categoryColor
+                              )}`}
                               style={{ backgroundColor: note.categoryColor || "#E4F65B" }}
                             >
                               @{note.categoryName || "Umum"}

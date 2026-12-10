@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useMemo, useRef } from "react";
 import {
   Bell,
   Settings,
@@ -11,10 +11,11 @@ import {
   Plus,
   Sparkles,
   Calendar,
-  AlertOctagon,
   Search,
+  LayoutGrid,
 } from "lucide-react";
 import { DynamicIcon } from "./DynamicIcon";
+import { getContrastTextClass } from "@/lib/colorContrast";
 import type { Category, Note } from "@/db/schema";
 
 interface NoteItem extends Note {
@@ -53,10 +54,35 @@ export function HomeScreen({
 }: HomeScreenProps) {
   const activeTasksRef = useRef<HTMLDivElement | null>(null);
 
+  // Per-division note counts across ALL notes (always accurate even when a division is selected)
+  const categoryCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const n of notes) {
+      if (n.categoryId) {
+        map[n.categoryId] = (map[n.categoryId] || 0) + 1;
+      }
+    }
+    return map;
+  }, [notes]);
+
+  const filteredNotes = useMemo(() => {
+    if (selectedCategoryId === "all") return notes;
+    return notes.filter((n) => n.categoryId === selectedCategoryId);
+  }, [notes, selectedCategoryId]);
+
+  const selectedCategory = useMemo(
+    () => categories.find((c) => c.id === selectedCategoryId) || null,
+    [categories, selectedCategoryId]
+  );
+
   // Stats
-  const activeNotesCount = notes.filter((n) => n.status !== "done").length;
-  const highPriorityNotes = notes.filter((n) => n.priority === "high" && n.status !== "done");
-  const carouselNotes = highPriorityNotes.length > 0 ? highPriorityNotes : notes.slice(0, 5);
+  const totalActiveNotesCount = notes.filter((n) => n.status !== "done").length;
+  const activeNotesCount = filteredNotes.filter((n) => n.status !== "done").length;
+  const highPriorityNotes = filteredNotes.filter(
+    (n) => n.priority === "high" && n.status !== "done"
+  );
+  const carouselNotes =
+    highPriorityNotes.length > 0 ? highPriorityNotes : filteredNotes.slice(0, 5);
 
   const scrollToActiveTasks = () => {
     activeTasksRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -115,7 +141,7 @@ export function HomeScreen({
             aria-label="Pengingat & Notifikasi"
           >
             <Bell className="w-4 h-4 text-charcoal/80" />
-            {activeNotesCount > 0 && (
+            {totalActiveNotesCount > 0 && (
               <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-red-600 ring-2 ring-canvas" />
             )}
           </button>
@@ -138,7 +164,8 @@ export function HomeScreen({
               <CheckCircle2 className="w-3.5 h-3.5" />
             </div>
             <span className="text-xs font-bold text-charcoal">
-              Ada <span className="tabular-nums font-black">{activeNotesCount}</span> tugas aktif operasional hari ini
+              Ada <span className="tabular-nums font-black">{activeNotesCount}</span> tugas aktif{" "}
+              {selectedCategory ? `di ${selectedCategory.name}` : "operasional hari ini"}
             </span>
           </div>
           <div className="w-7 h-7 rounded-full bg-white text-charcoal flex items-center justify-center group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shadow-xs">
@@ -159,69 +186,114 @@ export function HomeScreen({
         </div>
       </section>
 
-      {/* Custom Division Filter Pills */}
-      <section className="px-5">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+      {/* Vertical Multi-Row Division Filter Buttons (Zero Horizontal Scroll + Always-Visible Counts) */}
+      <section className="px-5 space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-extrabold text-charcoal/60 uppercase tracking-wider">
+            Pilih Divisi ({categories.length})
+          </span>
           <button
+            type="button"
+            onClick={onOpenCategoriesManager}
+            className="text-[11px] font-extrabold text-olive hover:text-charcoal flex items-center gap-1 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Kelola Divisi</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          {/* Semua Divisi Button */}
+          <button
+            type="button"
             onClick={() => onSelectCategory("all")}
-            className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 flex-shrink-0 transition-all ${
+            className={`px-2.5 py-2.5 rounded-2xl text-xs font-bold flex items-center justify-between gap-1.5 min-w-0 transition-all active:scale-[0.98] ${
               selectedCategoryId === "all"
                 ? "bg-charcoal text-white shadow-sm"
-                : "bg-white text-charcoal/70 border border-stone-border hover:border-charcoal/40"
+                : "bg-white text-charcoal border border-stone-border/80 hover:border-charcoal/40 shadow-xs"
             }`}
           >
-            Semua
+            <span className="flex items-center gap-2 min-w-0">
+              <span
+                className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 ${
+                  selectedCategoryId === "all"
+                    ? "bg-white/15 text-lime"
+                    : "bg-charcoal text-lime"
+                }`}
+              >
+                <LayoutGrid className="w-3 h-3" />
+              </span>
+              <span className="truncate text-[11.5px] leading-tight text-left">
+                Semua
+              </span>
+            </span>
+
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
+              className={`min-w-[22px] h-5 px-1.5 rounded-full text-[11px] tabular-nums flex items-center justify-center flex-shrink-0 ${
                 selectedCategoryId === "all"
                   ? "bg-lime text-charcoal font-black"
-                  : "bg-stone-surface text-charcoal/80"
+                  : notes.length > 0
+                  ? "bg-lime/85 text-charcoal font-extrabold border border-charcoal/10"
+                  : "bg-stone-surface text-charcoal/50 font-bold"
               }`}
             >
               {notes.length}
             </span>
           </button>
 
+          {/* Per-Division Buttons */}
           {categories.map((cat) => {
             const isSelected = selectedCategoryId === cat.id;
-            const count = notes.filter((n) => n.categoryId === cat.id).length;
+            const count = categoryCounts[cat.id] ?? 0;
+            const iconTextClass = getContrastTextClass(cat.colorHex);
             return (
               <button
                 key={cat.id}
+                type="button"
                 onClick={() => onSelectCategory(cat.id)}
-                className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 flex-shrink-0 transition-all ${
+                className={`px-2.5 py-2.5 rounded-2xl text-xs font-bold flex items-center justify-between gap-1.5 min-w-0 transition-all active:scale-[0.98] ${
                   isSelected
                     ? "bg-charcoal text-white shadow-sm"
-                    : "bg-white text-charcoal/70 border border-stone-border hover:border-charcoal/40"
+                    : "bg-white text-charcoal border border-stone-border/80 hover:border-charcoal/40 shadow-xs"
                 }`}
               >
-                <span
-                  className="w-2 h-2 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: cat.colorHex }}
-                />
-                <DynamicIcon name={cat.icon} size={13} />
-                <span>{cat.name}</span>
-                {count > 0 && (
+                <span className="flex items-center gap-2 min-w-0">
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
-                      isSelected
-                        ? "bg-lime text-charcoal font-black"
-                        : "bg-stone-surface text-charcoal/80"
-                    }`}
+                    className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 border border-black/10 ${iconTextClass}`}
+                    style={{ backgroundColor: cat.colorHex }}
                   >
-                    {count}
+                    <DynamicIcon name={cat.icon} size={11} />
                   </span>
-                )}
+                  <span className="truncate text-[11.5px] leading-tight text-left">
+                    {cat.name}
+                  </span>
+                </span>
+
+                <span
+                  className={`min-w-[22px] h-5 px-1.5 rounded-full text-[11px] tabular-nums flex items-center justify-center flex-shrink-0 ${
+                    isSelected
+                      ? "bg-lime text-charcoal font-black"
+                      : count > 0
+                      ? "bg-lime/85 text-charcoal font-extrabold border border-charcoal/10"
+                      : "bg-stone-surface text-charcoal/50 font-bold"
+                  }`}
+                >
+                  {count}
+                </span>
               </button>
             );
           })}
 
+          {/* Add / Manage Category Button */}
           <button
+            type="button"
             onClick={onOpenCategoriesManager}
-            className="px-3 py-2 rounded-full text-xs font-bold text-charcoal/60 bg-stone-surface/60 hover:bg-stone-surface border border-dashed border-stone-border flex items-center gap-1 flex-shrink-0"
+            className={`px-3 py-2.5 rounded-2xl text-xs font-bold text-charcoal/65 bg-stone-surface/65 hover:bg-stone-surface border border-dashed border-charcoal/25 flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+              (categories.length + 1) % 2 === 0 ? "col-span-2" : ""
+            }`}
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Kategori</span>
+            <span className="text-[11.5px]">Kategori</span>
           </button>
         </div>
       </section>
@@ -381,16 +453,28 @@ export function HomeScreen({
 
       {/* Recent Notes Feed */}
       <section ref={activeTasksRef} className="px-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-extrabold text-charcoal/80 uppercase tracking-wider">
-            Semua Catatan Hari Ini ({notes.length})
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-extrabold text-charcoal/80 uppercase tracking-wider truncate">
+            {selectedCategory
+              ? `Catatan ${selectedCategory.name} (${filteredNotes.length})`
+              : `Semua Catatan Hari Ini (${filteredNotes.length})`}
           </h3>
+          {selectedCategory && (
+            <button
+              type="button"
+              onClick={() => onSelectCategory("all")}
+              className="text-[11px] font-extrabold text-olive hover:text-charcoal flex-shrink-0 transition-colors"
+            >
+              Tampilkan Semua
+            </button>
+          )}
         </div>
 
-        {notes.length > 0 ? (
+        {filteredNotes.length > 0 ? (
           <div className="space-y-3">
-            {notes.map((note) => {
+            {filteredNotes.map((note) => {
               const isDone = note.status === "done";
+              const badgeTextClass = getContrastTextClass(note.categoryColor);
               return (
                 <div
                   key={note.id}
@@ -419,7 +503,7 @@ export function HomeScreen({
                   <div className="flex-1 space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span
-                        className="px-2 py-0.5 rounded-full text-[10px] font-bold text-charcoal border border-charcoal/10"
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border border-charcoal/10 ${badgeTextClass}`}
                         style={{ backgroundColor: note.categoryColor || "#E4F65B" }}
                       >
                         {note.categoryName || "Umum"}
@@ -477,9 +561,13 @@ export function HomeScreen({
           </div>
         ) : (
           <div className="p-8 rounded-[28px] bg-white border border-dashed border-stone-border text-center space-y-2">
-            <p className="text-sm font-bold text-charcoal">Belum ada catatan operasional</p>
+            <p className="text-sm font-bold text-charcoal">
+              {selectedCategory
+                ? `Belum ada catatan di divisi ${selectedCategory.name}`
+                : "Belum ada catatan operasional"}
+            </p>
             <p className="text-xs text-charcoal/60 max-w-xs mx-auto">
-              Tekan tombol mikrofon di bawah untuk merekam laporan shift, mesin, atau stok pertama Anda.
+              Tekan tombol mikrofon di bawah untuk merekam laporan shift, mesin, atau stok.
             </p>
           </div>
         )}

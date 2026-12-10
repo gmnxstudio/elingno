@@ -58,18 +58,16 @@ export default function Page() {
     }
   }, []);
 
-  // Fetch notes
+  // Fetch all notes (division filtering is handled client-side so per-division counts stay accurate & instant)
   const loadNotes = useCallback(async () => {
     try {
       const params = new URLSearchParams();
-      if (selectedCategoryId !== "all") {
-        params.append("categoryId", selectedCategoryId);
-      }
       if (searchQuery.trim()) {
         params.append("search", searchQuery.trim());
       }
 
-      const res = await fetch(`/api/notes?${params.toString()}`);
+      const queryStr = params.toString();
+      const res = await fetch(queryStr ? `/api/notes?${queryStr}` : "/api/notes");
       if (res.ok) {
         const data = await res.json();
         setNotes(data.notes || []);
@@ -79,7 +77,7 @@ export default function Page() {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedCategoryId, searchQuery]);
+  }, [searchQuery]);
 
   // Trigger due-date Web Push reminder check silently
   const checkDueReminders = useCallback(() => {
