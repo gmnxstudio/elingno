@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { HomeScreen } from "@/components/HomeScreen";
+import { CompletedScreen } from "@/components/CompletedScreen";
 import { TimelineScreen } from "@/components/TimelineScreen";
-import { FloatingActionDock } from "@/components/FloatingActionDock";
+import { FloatingActionDock, type AppTab } from "@/components/FloatingActionDock";
 import { VoiceRecorderSheet } from "@/components/VoiceRecorderSheet";
 import { NoteDetailDrawer } from "@/components/NoteDetailDrawer";
 import { CategoryManagerDrawer } from "@/components/CategoryManagerDrawer";
@@ -21,7 +22,7 @@ interface NoteItem extends Note {
 }
 
 export default function Page() {
-  const [activeTab, setActiveTab] = useState<"home" | "timeline">("home");
+  const [activeTab, setActiveTab] = useState<AppTab>("home");
   const [categories, setCategories] = useState<Category[]>([]);
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
@@ -58,16 +59,10 @@ export default function Page() {
     }
   }, []);
 
-  // Fetch all notes (division filtering is handled client-side so per-division counts stay accurate & instant)
+  // Fetch all notes (division, status & search filtering are handled client-side so counts stay 100% accurate & instant)
   const loadNotes = useCallback(async () => {
     try {
-      const params = new URLSearchParams();
-      if (searchQuery.trim()) {
-        params.append("search", searchQuery.trim());
-      }
-
-      const queryStr = params.toString();
-      const res = await fetch(queryStr ? `/api/notes?${queryStr}` : "/api/notes");
+      const res = await fetch("/api/notes");
       if (res.ok) {
         const data = await res.json();
         setNotes(data.notes || []);
@@ -77,7 +72,7 @@ export default function Page() {
     } finally {
       setIsLoading(false);
     }
-  }, [searchQuery]);
+  }, []);
 
   // Trigger due-date Web Push reminder check silently
   const checkDueReminders = useCallback(() => {
@@ -215,11 +210,14 @@ export default function Page() {
   const handleToggleNoteStatus = async (note: NoteItem) => {
     const newStatus = note.status === "done" ? "open" : "done";
     const newProgress = newStatus === "done" ? 100 : 0;
+    const nowMs = Date.now();
 
     // Optimistic update
     setNotes((prev) =>
       prev.map((n) =>
-        n.id === note.id ? { ...n, status: newStatus, progress: newProgress } : n
+        n.id === note.id
+          ? { ...n, status: newStatus, progress: newProgress, updatedAt: nowMs }
+          : n
       )
     );
 
@@ -241,6 +239,8 @@ export default function Page() {
   };
 
   const hasTopBanner = offlinePendingCount > 0 || Boolean(dbError);
+  const activeNotesTotal = notes.filter((n) => n.status !== "done").length;
+  const completedNotesTotal = notes.filter((n) => n.status === "done").length;
 
   return (
     <main className="min-h-screen bg-canvas text-charcoal max-w-lg mx-auto relative overflow-hidden flex flex-col">
@@ -261,7 +261,7 @@ export default function Page() {
         </div>
       )}
 
-      {/* Screen 1 or Screen 2 */}
+      {/* Screen 1 (Belum Selesai), Screen 2 (Tugas Selesai), or Screen 3 (Jadwal) */}
       {activeTab === "home" ? (
         <HomeScreen
           categories={categories}
@@ -270,10 +270,22 @@ export default function Page() {
           onSelectCategory={(id) => setSelectedCategoryId(id)}
           onOpenCategoriesManager={() => setIsCategoryManagerOpen(true)}
           onOpenNotifications={() => setIsNotificationsOpen(true)}
+          onOpenCompletedPage={() => setActiveTab("completed")}
           onSelectNote={(id) => setSelectedNoteId(id)}
           onToggleNoteStatus={handleToggleNoteStatus}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
+          hasTopBanner={hasTopBanner}
+        />
+      ) : activeTab === "completed" ? (
+        <CompletedScreen
+          categories={categories}
+          notes={notes}
+          onSelectNote={(id) => setSelectedNoteId(id)}
+          onToggleNoteStatus={handleToggleNoteStatus}
+          onSwitchToActive={() => setActiveTab("home")}
+          onOpenCategoriesManager={() => setIsCategoryManagerOpen(true)}
+          onOpenNotifications={() => setIsNotificationsOpen(true)}
           hasTopBanner={hasTopBanner}
         />
       ) : (
@@ -289,6 +301,8 @@ export default function Page() {
         activeTab={activeTab}
         onChangeTab={setActiveTab}
         onOpenVoiceRecorder={handleOpenVoiceRecorder}
+        activeCount={activeNotesTotal}
+        completedCount={completedNotesTotal}
       />
 
       {/* Slide-up Voice / Manual Capture Sheet */}

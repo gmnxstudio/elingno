@@ -243,10 +243,10 @@ export function TimelineScreen({
                                 }`}
                               >
                                 {isCompleted
-                                  ? "Completed"
+                                  ? "Selesai"
                                   : note.status === "in_progress"
-                                  ? "In Progress"
-                                  : "Open"}
+                                  ? "Proses"
+                                  : "Belum Selesai"}
                               </span>
                             </div>
                           </div>

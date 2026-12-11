@@ -32,6 +32,7 @@ interface HomeScreenProps {
   onSelectCategory: (id: string) => void;
   onOpenCategoriesManager: () => void;
   onOpenNotifications: () => void;
+  onOpenCompletedPage: () => void;
   onSelectNote: (noteId: string) => void;
   onToggleNoteStatus: (note: NoteItem) => void;
   searchQuery: string;
@@ -46,6 +47,7 @@ export function HomeScreen({
   onSelectCategory,
   onOpenCategoriesManager,
   onOpenNotifications,
+  onOpenCompletedPage,
   onSelectNote,
   onToggleNoteStatus,
   searchQuery,
@@ -54,21 +56,44 @@ export function HomeScreen({
 }: HomeScreenProps) {
   const activeTasksRef = useRef<HTMLDivElement | null>(null);
 
-  // Per-division note counts across ALL notes (always accurate even when a division is selected)
+  // Separate unfinished (belum selesai) vs completed (sudah selesai), filtered instantaneously by searchQuery
+  const searchedNotes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return notes;
+    return notes.filter(
+      (n) =>
+        n.title.toLowerCase().includes(q) ||
+        n.formattedContent.toLowerCase().includes(q) ||
+        (n.rawTranscript && n.rawTranscript.toLowerCase().includes(q)) ||
+        (n.categoryName && n.categoryName.toLowerCase().includes(q))
+    );
+  }, [notes, searchQuery]);
+
+  const unfinishedNotes = useMemo(
+    () => searchedNotes.filter((n) => n.status !== "done"),
+    [searchedNotes]
+  );
+
+  const completedNotesCount = useMemo(
+    () => searchedNotes.filter((n) => n.status === "done").length,
+    [searchedNotes]
+  );
+
+  // Per-division unfinished note counts across ALL unfinished notes (never resets to 0 when filtering)
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {};
-    for (const n of notes) {
+    for (const n of unfinishedNotes) {
       if (n.categoryId) {
         map[n.categoryId] = (map[n.categoryId] || 0) + 1;
       }
     }
     return map;
-  }, [notes]);
+  }, [unfinishedNotes]);
 
   const filteredNotes = useMemo(() => {
-    if (selectedCategoryId === "all") return notes;
-    return notes.filter((n) => n.categoryId === selectedCategoryId);
-  }, [notes, selectedCategoryId]);
+    if (selectedCategoryId === "all") return unfinishedNotes;
+    return unfinishedNotes.filter((n) => n.categoryId === selectedCategoryId);
+  }, [unfinishedNotes, selectedCategoryId]);
 
   const selectedCategory = useMemo(
     () => categories.find((c) => c.id === selectedCategoryId) || null,
@@ -76,11 +101,9 @@ export function HomeScreen({
   );
 
   // Stats
-  const totalActiveNotesCount = notes.filter((n) => n.status !== "done").length;
-  const activeNotesCount = filteredNotes.filter((n) => n.status !== "done").length;
-  const highPriorityNotes = filteredNotes.filter(
-    (n) => n.priority === "high" && n.status !== "done"
-  );
+  const totalActiveNotesCount = unfinishedNotes.length;
+  const activeNotesCount = filteredNotes.length;
+  const highPriorityNotes = filteredNotes.filter((n) => n.priority === "high");
   const carouselNotes =
     highPriorityNotes.length > 0 ? highPriorityNotes : filteredNotes.slice(0, 5);
 
@@ -154,23 +177,55 @@ export function HomeScreen({
           Kendalikan Tugas &<br />Catatan Hari Ini
         </h2>
 
-        {/* Task Summary Pill */}
-        <div
-          onClick={scrollToActiveTasks}
-          className="w-full px-4 py-3 rounded-full bg-stone-surface border border-stone-border/40 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all shadow-sm group"
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="w-6 h-6 rounded-full bg-charcoal text-lime flex items-center justify-center">
-              <CheckCircle2 className="w-3.5 h-3.5" />
+        {/* Status Comparison Bento: Belum Selesai vs Sudah Selesai */}
+        <div className="grid grid-cols-2 gap-2.5">
+          {/* Active Card: Belum Selesai */}
+          <button
+            type="button"
+            onClick={scrollToActiveTasks}
+            className="p-3.5 rounded-2xl bg-charcoal text-white text-left shadow-sm active:scale-[0.98] transition-all flex flex-col justify-between gap-1.5 group"
+          >
+            <div className="flex items-center justify-between w-full">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-white/70">
+                Belum Selesai
+              </span>
+              <span className="w-5 h-5 rounded-full bg-lime text-charcoal flex items-center justify-center">
+                <Clock className="w-3 h-3" />
+              </span>
             </div>
-            <span className="text-xs font-bold text-charcoal">
-              Ada <span className="tabular-nums font-black">{activeNotesCount}</span> tugas aktif{" "}
-              {selectedCategory ? `di ${selectedCategory.name}` : "operasional hari ini"}
-            </span>
-          </div>
-          <div className="w-7 h-7 rounded-full bg-white text-charcoal flex items-center justify-center group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shadow-xs">
-            <ArrowUpRight className="w-4 h-4" />
-          </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-2xl font-black tabular-nums leading-none text-lime">
+                {activeNotesCount}
+              </span>
+              <span className="text-[11px] font-bold text-white/75 truncate">
+                {selectedCategory ? selectedCategory.name : "tugas aktif"}
+              </span>
+            </div>
+          </button>
+
+          {/* Link Card: Sudah Selesai -> Opens CompletedScreen */}
+          <button
+            type="button"
+            onClick={onOpenCompletedPage}
+            className="p-3.5 rounded-2xl bg-white border border-stone-border/80 hover:border-olive/40 text-charcoal text-left shadow-xs active:scale-[0.98] transition-all flex flex-col justify-between gap-1.5 group"
+          >
+            <div className="flex items-center justify-between w-full">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-charcoal/60">
+                Sudah Selesai
+              </span>
+              <span className="w-5 h-5 rounded-full bg-stone-surface text-olive flex items-center justify-center group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-2xl font-black tabular-nums leading-none text-olive">
+                {completedNotesCount}
+              </span>
+              <span className="text-[11px] font-bold text-charcoal/65">
+                lihat arsip ➔
+              </span>
+            </div>
+          </button>
         </div>
 
         {/* Search Input */}
@@ -232,12 +287,12 @@ export function HomeScreen({
               className={`min-w-[22px] h-5 px-1.5 rounded-full text-[11px] tabular-nums flex items-center justify-center flex-shrink-0 ${
                 selectedCategoryId === "all"
                   ? "bg-lime text-charcoal font-black"
-                  : notes.length > 0
+                  : unfinishedNotes.length > 0
                   ? "bg-lime/85 text-charcoal font-extrabold border border-charcoal/10"
                   : "bg-stone-surface text-charcoal/50 font-bold"
               }`}
             >
-              {notes.length}
+              {unfinishedNotes.length}
             </span>
           </button>
 
@@ -451,13 +506,13 @@ export function HomeScreen({
         </section>
       )}
 
-      {/* Recent Notes Feed */}
+      {/* Unfinished Notes Feed */}
       <section ref={activeTasksRef} className="px-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-extrabold text-charcoal/80 uppercase tracking-wider truncate">
             {selectedCategory
-              ? `Catatan ${selectedCategory.name} (${filteredNotes.length})`
-              : `Semua Catatan Hari Ini (${filteredNotes.length})`}
+              ? `Belum Selesai · ${selectedCategory.name} (${filteredNotes.length})`
+              : `Tugas Belum Selesai (${filteredNotes.length})`}
           </h3>
           {selectedCategory && (
             <button
@@ -473,31 +528,24 @@ export function HomeScreen({
         {filteredNotes.length > 0 ? (
           <div className="space-y-3">
             {filteredNotes.map((note) => {
-              const isDone = note.status === "done";
               const badgeTextClass = getContrastTextClass(note.categoryColor);
               return (
                 <div
                   key={note.id}
                   onClick={() => onSelectNote(note.id)}
-                  className={`p-4 rounded-[26px] bg-white border border-stone-border/60 hover:border-charcoal/40 transition-all cursor-pointer shadow-sm active:scale-[0.99] flex items-start gap-3.5 ${
-                    isDone ? "opacity-60 bg-white/70" : ""
-                  }`}
+                  className="p-4 rounded-[26px] bg-white border border-stone-border/60 hover:border-charcoal/40 transition-all cursor-pointer shadow-sm active:scale-[0.99] flex items-start gap-3.5"
                 >
-                  {/* Quick-check toggle */}
+                  {/* Quick-check toggle -> Completes & moves to Halaman Selesai */}
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       onToggleNoteStatus(note);
                     }}
-                    className="mt-0.5 text-charcoal/40 hover:text-charcoal transition-colors flex-shrink-0"
-                    title={isDone ? "Buka kembali" : "Tandai selesai"}
+                    className="mt-0.5 text-charcoal/40 hover:text-olive transition-colors flex-shrink-0 active:scale-90"
+                    title="Tandai selesai & pindahkan ke halaman Selesai"
                   >
-                    {isDone ? (
-                      <CheckCircle2 className="w-5 h-5 text-olive fill-lime" />
-                    ) : (
-                      <Circle className="w-5 h-5 text-stone-border hover:text-charcoal" />
-                    )}
+                    <Circle className="w-5 h-5 text-stone-border hover:text-olive" />
                   </button>
 
                   <div className="flex-1 space-y-1 min-w-0">
@@ -520,11 +568,7 @@ export function HomeScreen({
                       </span>
                     </div>
 
-                    <h4
-                      className={`text-sm font-bold text-charcoal leading-snug line-clamp-1 ${
-                        isDone ? "line-through text-charcoal/50" : ""
-                      }`}
-                    >
+                    <h4 className="text-sm font-bold text-charcoal leading-snug line-clamp-1">
                       {note.title}
                     </h4>
 
@@ -560,15 +604,29 @@ export function HomeScreen({
             })}
           </div>
         ) : (
-          <div className="p-8 rounded-[28px] bg-white border border-dashed border-stone-border text-center space-y-2">
+          <div className="p-8 rounded-[28px] bg-white border border-dashed border-stone-border text-center space-y-2.5">
             <p className="text-sm font-bold text-charcoal">
               {selectedCategory
-                ? `Belum ada catatan di divisi ${selectedCategory.name}`
+                ? `Tidak ada tugas belum selesai di divisi ${selectedCategory.name}`
+                : completedNotesCount > 0
+                ? "Semua tugas operasional telah selesai!"
                 : "Belum ada catatan operasional"}
             </p>
-            <p className="text-xs text-charcoal/60 max-w-xs mx-auto">
-              Tekan tombol mikrofon di bawah untuk merekam laporan shift, mesin, atau stok.
+            <p className="text-xs text-charcoal/60 max-w-xs mx-auto leading-relaxed">
+              {completedNotesCount > 0
+                ? "Pekerjaan aktif saat ini sudah tuntas. Anda dapat melihat riwayat tugas selesai atau merekam laporan baru."
+                : "Tekan tombol mikrofon di bawah untuk merekam laporan shift, mesin, atau stok."}
             </p>
+            {completedNotesCount > 0 && (
+              <button
+                type="button"
+                onClick={onOpenCompletedPage}
+                className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-olive text-lime text-xs font-extrabold shadow-xs active:scale-95 transition-transform"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Lihat {completedNotesCount} Tugas Selesai</span>
+              </button>
+            )}
           </div>
         )}
       </section>

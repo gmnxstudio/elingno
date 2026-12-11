@@ -30,7 +30,8 @@ export async function GET(req: NextRequest) {
         or(
           like(sql`lower(${notes.title})`, q),
           like(sql`lower(${notes.formattedContent})`, q),
-          like(sql`lower(${notes.rawTranscript})`, q)
+          like(sql`lower(${notes.rawTranscript})`, q),
+          like(sql`lower(${categories.name})`, q)
         )
       );
     }
