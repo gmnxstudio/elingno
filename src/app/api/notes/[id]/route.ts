@@ -88,10 +88,29 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     for (const field of allowedFields) {
       if (body[field] !== undefined) {
         if (field === "dueDate") {
-          updateData.dueDate = body.dueDate ? Number(body.dueDate) : null;
+          const parsedDue = body.dueDate ? Number(body.dueDate) : null;
+          updateData.dueDate = parsedDue && !Number.isNaN(parsedDue) ? parsedDue : null;
           if (body.reminderSent === undefined) {
             updateData.reminderSent = 0;
           }
+        } else if (field === "categoryId") {
+          updateData.categoryId =
+            typeof body.categoryId === "string" && body.categoryId.trim().length > 0
+              ? body.categoryId.trim()
+              : null;
+        } else if (field === "title") {
+          const cleanTitle = typeof body.title === "string" ? body.title.trim() : "";
+          if (cleanTitle.length > 0) {
+            updateData.title = cleanTitle;
+          }
+        } else if (field === "formattedContent") {
+          const cleanContent =
+            typeof body.formattedContent === "string" ? body.formattedContent.trim() : "";
+          if (cleanContent.length > 0) {
+            updateData.formattedContent = cleanContent;
+          }
+        } else if (field === "priority") {
+          updateData.priority = body.priority === "high" ? "high" : "normal";
         } else if (field === "progress") {
           updateData.progress = Math.min(100, Math.max(0, Number(body.progress) || 0));
         } else if (field === "reminderSent") {

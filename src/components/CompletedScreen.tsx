@@ -12,6 +12,7 @@ import {
   Clock,
   Sparkles,
   X,
+  Pencil,
 } from "lucide-react";
 import { DynamicIcon } from "./DynamicIcon";
 import { getContrastTextClass } from "@/lib/colorContrast";
@@ -28,6 +29,7 @@ interface CompletedScreenProps {
   categories: Category[];
   notes: NoteItem[];
   onSelectNote: (noteId: string) => void;
+  onEditNote: (noteId: string) => void;
   onToggleNoteStatus: (note: NoteItem) => void;
   onSwitchToActive: () => void;
   onOpenCategoriesManager: () => void;
@@ -39,6 +41,7 @@ export function CompletedScreen({
   categories,
   notes,
   onSelectNote,
+  onEditNote,
   onToggleNoteStatus,
   onSwitchToActive,
   onOpenCategoriesManager,
@@ -447,17 +450,32 @@ export function CompletedScreen({
                             )}
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onToggleNoteStatus(note);
-                            }}
-                            className="px-2.5 py-1 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal text-[10.5px] font-bold flex items-center gap-1 transition-colors active:scale-95"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            <span>Buka Kembali</span>
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onEditNote(note.id);
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-stone-surface/70 hover:bg-stone-surface text-charcoal text-[10.5px] font-bold flex items-center gap-1 transition-colors active:scale-95"
+                              title="Edit Catatan"
+                            >
+                              <Pencil className="w-2.5 h-2.5" />
+                              <span>Edit</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleNoteStatus(note);
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal text-[10.5px] font-bold flex items-center gap-1 transition-colors active:scale-95"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Buka Kembali</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>

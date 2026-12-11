@@ -13,6 +13,7 @@ import {
   Calendar,
   Search,
   LayoutGrid,
+  Pencil,
 } from "lucide-react";
 import { DynamicIcon } from "./DynamicIcon";
 import { getContrastTextClass } from "@/lib/colorContrast";
@@ -34,6 +35,7 @@ interface HomeScreenProps {
   onOpenNotifications: () => void;
   onOpenCompletedPage: () => void;
   onSelectNote: (noteId: string) => void;
+  onEditNote: (noteId: string) => void;
   onToggleNoteStatus: (note: NoteItem) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
@@ -49,6 +51,7 @@ export function HomeScreen({
   onOpenNotifications,
   onOpenCompletedPage,
   onSelectNote,
+  onEditNote,
   onToggleNoteStatus,
   searchQuery,
   onSearchChange,
@@ -576,8 +579,8 @@ export function HomeScreen({
                       {note.formattedContent.replace(/[•\n]/g, " ")}
                     </p>
 
-                    {/* Meta bar */}
-                    <div className="flex items-center gap-3 pt-1 text-[11px] text-charcoal/50 font-medium">
+                    {/* Meta bar + Quick Edit */}
+                    <div className="flex items-center gap-2.5 pt-1 text-[11px] text-charcoal/50 font-medium">
                       {(note.updatesCount || 0) > 0 && (
                         <span>+{note.updatesCount} update</span>
                       )}
@@ -592,11 +595,25 @@ export function HomeScreen({
                           })}
                         </span>
                       )}
-                      {note.progress > 0 && (
-                        <span className="tabular-nums font-bold text-charcoal/70 ml-auto">
-                          {note.progress}%
-                        </span>
-                      )}
+                      <div className="ml-auto flex items-center gap-2">
+                        {note.progress > 0 && (
+                          <span className="tabular-nums font-bold text-charcoal/70">
+                            {note.progress}%
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditNote(note.id);
+                          }}
+                          className="px-2 py-0.5 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal text-[10.5px] font-bold flex items-center gap-1 transition-colors active:scale-95"
+                          title="Edit Catatan, Divisi, atau Tenggat Waktu"
+                        >
+                          <Pencil className="w-2.5 h-2.5" />
+                          <span>Edit</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>

@@ -33,6 +33,7 @@ export default function Page() {
   const [isVoiceRecorderOpen, setIsVoiceRecorderOpen] = useState(false);
   const [immediateRecording, setImmediateRecording] = useState(false);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [openNoteInEditMode, setOpenNoteInEditMode] = useState<boolean>(false);
   const [isCategoryManagerOpen, setIsCategoryManagerOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
 
@@ -271,7 +272,14 @@ export default function Page() {
           onOpenCategoriesManager={() => setIsCategoryManagerOpen(true)}
           onOpenNotifications={() => setIsNotificationsOpen(true)}
           onOpenCompletedPage={() => setActiveTab("completed")}
-          onSelectNote={(id) => setSelectedNoteId(id)}
+          onSelectNote={(id) => {
+            setOpenNoteInEditMode(false);
+            setSelectedNoteId(id);
+          }}
+          onEditNote={(id) => {
+            setOpenNoteInEditMode(true);
+            setSelectedNoteId(id);
+          }}
           onToggleNoteStatus={handleToggleNoteStatus}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
@@ -281,7 +289,14 @@ export default function Page() {
         <CompletedScreen
           categories={categories}
           notes={notes}
-          onSelectNote={(id) => setSelectedNoteId(id)}
+          onSelectNote={(id) => {
+            setOpenNoteInEditMode(false);
+            setSelectedNoteId(id);
+          }}
+          onEditNote={(id) => {
+            setOpenNoteInEditMode(true);
+            setSelectedNoteId(id);
+          }}
           onToggleNoteStatus={handleToggleNoteStatus}
           onSwitchToActive={() => setActiveTab("home")}
           onOpenCategoriesManager={() => setIsCategoryManagerOpen(true)}
@@ -291,7 +306,10 @@ export default function Page() {
       ) : (
         <TimelineScreen
           notes={notes}
-          onSelectNote={(id) => setSelectedNoteId(id)}
+          onSelectNote={(id) => {
+            setOpenNoteInEditMode(false);
+            setSelectedNoteId(id);
+          }}
           hasTopBanner={hasTopBanner}
         />
       )}
@@ -323,7 +341,12 @@ export default function Page() {
       {/* Note Detail & Follow-up Thread Drawer */}
       <NoteDetailDrawer
         noteId={selectedNoteId}
-        onClose={() => setSelectedNoteId(null)}
+        categories={categories}
+        initialEditMode={openNoteInEditMode}
+        onClose={() => {
+          setSelectedNoteId(null);
+          setOpenNoteInEditMode(false);
+        }}
         onUpdated={() => {
           loadNotes();
           checkDueReminders();

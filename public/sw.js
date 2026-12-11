@@ -1,4 +1,4 @@
-const CACHE_NAME = "elingno-v7";
+const CACHE_NAME = "elingno-v8";
 const OFFLINE_URLS = [
   "/",
   "/manifest.json",
