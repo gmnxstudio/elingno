@@ -117,6 +117,13 @@ export async function POST(req: NextRequest) {
             description:
               "Poin-poin markdown bahasa Indonesia yang bersih dan rapi. Hapus kata pengisi (eee, anu, terus). JANGAN PERNAH mengubah, membulatkan, atau menghilangkan angka, satuan, waktu, uang, atau kuantitas apapun.",
           },
+          noteType: {
+            type: SchemaType.STRING,
+            format: "enum",
+            enum: ["note", "task"],
+            description:
+              "Pilih 'task' jika audio berisi tugas tindakan, jadwal perbaikan/pengecekan, atau memiliki tenggat waktu/pengingat. Pilih 'note' jika audio hanya berupa catatan informasi biasa, log data, resep, atau arsip tanpa tenggat waktu.",
+          },
           priority: {
             type: SchemaType.STRING,
             format: "enum",
@@ -126,10 +133,10 @@ export async function POST(req: NextRequest) {
           dueDateISO: {
             type: SchemaType.STRING,
             description:
-              "ISO 8601 string waktu jatuh tempo (WIB +07:00). Terjemahkan ekspresi waktu relatif seperti 'besok jam 9 pagi', 'hari sabtu', 'lusa sore', atau 'tanggal 5' relatif terhadap currentDateISO. Jika tidak disebutkan batas waktu, kembalikan string kosong.",
+              "ISO 8601 string waktu jatuh tempo (WIB +07:00). Terjemahkan ekspresi waktu relatif seperti 'besok jam 9 pagi', 'hari sabtu', 'lusa sore', atau 'tanggal 5' relatif terhadap currentDateISO. Jika tidak disebutkan batas waktu atau noteType adalah 'note', kembalikan string kosong.",
           },
         },
-        required: ["rawTranscript", "title", "categoryId", "formattedContent", "priority"],
+        required: ["rawTranscript", "title", "categoryId", "formattedContent", "noteType", "priority"],
       },
     };
 
@@ -208,13 +215,19 @@ Analisis audio rekaman suara operasional terlampir dan berikan output JSON terst
     const validCategory = allCategories.find((c) => c.id === parsed.categoryId);
     const categoryId = validCategory ? validCategory.id : (allCategories[0]?.id || "cat-umum");
 
+    const inferredDue =
+      parsed.dueDateISO && parsed.dueDateISO.trim().length > 0 ? parsed.dueDateISO : null;
+    const inferredType: "note" | "task" =
+      parsed.noteType === "note" && !inferredDue ? "note" : "task";
+
     return NextResponse.json({
       rawTranscript: parsed.rawTranscript || "",
       title: parsed.title || "Catatan Operasional",
       categoryId,
+      noteType: inferredType,
       formattedContent: parsed.formattedContent || parsed.rawTranscript || "",
       priority: parsed.priority === "high" ? "high" : "normal",
-      dueDateISO: parsed.dueDateISO && parsed.dueDateISO.trim().length > 0 ? parsed.dueDateISO : null,
+      dueDateISO: inferredDue,
       processingTimeMs: totalMs,
       modelUsed: successfulModel,
     });

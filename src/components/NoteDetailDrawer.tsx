@@ -17,6 +17,7 @@ import {
   Check,
   Loader2,
   Tag,
+  BellRing,
 } from "lucide-react";
 import { DynamicIcon } from "./DynamicIcon";
 import { SwipeableBottomSheet } from "./SwipeableBottomSheet";
@@ -67,6 +68,7 @@ export function NoteDetailDrawer({
 
   // Edit mode state
   const [isEditing, setIsEditing] = useState(false);
+  const [editNoteType, setEditNoteType] = useState<"note" | "task">("task");
   const [editTitle, setEditTitle] = useState("");
   const [editCategoryId, setEditCategoryId] = useState<string>("");
   const [editContent, setEditContent] = useState("");
@@ -85,6 +87,7 @@ export function NoteDetailDrawer({
   const [voiceErrorMsg, setVoiceErrorMsg] = useState<string | null>(null);
 
   const populateEditFields = (target: NoteWithDetails) => {
+    setEditNoteType(target.noteType === "note" ? "note" : "task");
     setEditTitle(target.title || "");
     setEditCategoryId(target.categoryId || "");
     setEditContent(target.formattedContent || "");
@@ -166,7 +169,7 @@ export function NoteDetailDrawer({
     }
 
     let dueMs: number | null = null;
-    if (editDueDateStr.trim()) {
+    if (editNoteType === "task" && editDueDateStr.trim()) {
       const parsed = new Date(editDueDateStr).getTime();
       if (Number.isNaN(parsed)) {
         setEditErrorMsg("Format tenggat waktu tidak valid.");
@@ -180,15 +183,17 @@ export function NoteDetailDrawer({
 
     try {
       const nextCategoryId = editCategoryId.trim() ? editCategoryId.trim() : null;
+      const nextPriority = editNoteType === "task" ? editPriority : "normal";
       const res = await fetch(`/api/notes/${note.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          noteType: editNoteType,
           title: trimmedTitle,
           categoryId: nextCategoryId,
           formattedContent: trimmedContent,
-          dueDate: dueMs,
-          priority: editPriority,
+          dueDate: editNoteType === "task" ? dueMs : null,
+          priority: nextPriority,
         }),
       });
 
@@ -201,14 +206,17 @@ export function NoteDetailDrawer({
       const matchedCat = categories.find((c) => c.id === nextCategoryId) || null;
       const updatedNote: NoteWithDetails = {
         ...note,
+        noteType: editNoteType,
         title: trimmedTitle,
         categoryId: nextCategoryId,
         categoryName: matchedCat ? matchedCat.name : null,
         categoryColor: matchedCat ? matchedCat.colorHex : null,
         categoryIcon: matchedCat ? matchedCat.icon : null,
         formattedContent: trimmedContent,
-        dueDate: dueMs,
-        priority: editPriority,
+        dueDate: editNoteType === "task" ? dueMs : null,
+        priority: nextPriority,
+        status: editNoteType === "note" ? "open" : note.status,
+        progress: editNoteType === "note" ? 0 : note.progress,
         updatedAt: Date.now(),
       };
 
@@ -411,7 +419,28 @@ export function NoteDetailDrawer({
                     <span className="truncate">{note.categoryName || "Umum"}</span>
                   </button>
                 )}
-                {note?.priority === "high" && (
+                {note && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide flex items-center gap-1 flex-shrink-0 ${
+                      note.noteType === "note"
+                        ? "bg-stone-surface text-charcoal"
+                        : "bg-olive/15 text-olive"
+                    }`}
+                  >
+                    {note.noteType === "note" ? (
+                      <>
+                        <FileText className="w-2.5 h-2.5" />
+                        <span>Catatan</span>
+                      </>
+                    ) : (
+                      <>
+                        <BellRing className="w-2.5 h-2.5" />
+                        <span>Task</span>
+                      </>
+                    )}
+                  </span>
+                )}
+                {note && note.noteType !== "note" && note.priority === "high" && (
                   <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wider flex-shrink-0">
                     Penting!
                   </span>
@@ -579,21 +608,105 @@ export function NoteDetailDrawer({
               </div>
             )}
 
+            {/* 0. Edit Note Type: Catatan Biasa vs Task / Reminder */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-extrabold text-charcoal/80 uppercase tracking-wider">
+                Jenis Simpanan
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditNoteType("note")}
+                  className={`p-2.5 rounded-2xl border text-left transition-all flex items-center gap-2 ${
+                    editNoteType === "note"
+                      ? "bg-charcoal text-white border-charcoal shadow-sm"
+                      : "bg-white text-charcoal border-stone-border/80"
+                  }`}
+                >
+                  <span
+                    className={`w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      editNoteType === "note"
+                        ? "bg-lime text-charcoal"
+                        : "bg-stone-surface text-charcoal"
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold leading-tight">Catatan</div>
+                    <div
+                      className={`text-[10px] truncate ${
+                        editNoteType === "note" ? "text-white/70" : "text-charcoal/55"
+                      }`}
+                    >
+                      Tanpa tenggat
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setEditNoteType("task")}
+                  className={`p-2.5 rounded-2xl border text-left transition-all flex items-center gap-2 ${
+                    editNoteType === "task"
+                      ? "bg-olive text-white border-olive shadow-sm"
+                      : "bg-white text-charcoal border-stone-border/80"
+                  }`}
+                >
+                  <span
+                    className={`w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      editNoteType === "task"
+                        ? "bg-lime text-charcoal"
+                        : "bg-stone-surface text-olive"
+                    }`}
+                  >
+                    <BellRing className="w-3.5 h-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold leading-tight">
+                      Task / Reminder
+                    </div>
+                    <div
+                      className={`text-[10px] truncate ${
+                        editNoteType === "task" ? "text-white/70" : "text-charcoal/55"
+                      }`}
+                    >
+                      Dengan tenggat
+                    </div>
+                  </div>
+                </button>
+              </div>
+            </div>
+
             {/* 1. Edit Title */}
             <div className="space-y-1.5">
               <label className="block text-xs font-extrabold text-charcoal/80 uppercase tracking-wider">
-                Judul Catatan / Tugas
+                {editNoteType === "note" ? "Judul Catatan" : "Judul Task / Pengingat"}
               </label>
               <input
                 type="text"
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                placeholder="Judul catatan operasional..."
-                className="w-full px-4 py-3 rounded-2xl bg-white border border-stone-border text-charcoal font-bold text-sm focus:outline-none focus:ring-2 focus:ring-charcoal/25 shadow-2xs"
+                placeholder="Judul catatan..."
+                className="w-full px-4 py-3 rounded-2xl bg-white border border-stone-border text-charcoal font-bold text-sm focus:outline-none focus:ring-2 focus:ring-charcoal/25 shadow-sm"
               />
             </div>
 
-            {/* 2. Edit Division / Category (Vertical 2-Column Grid) */}
+            {/* 2. Edit Content */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-extrabold text-charcoal/80 uppercase tracking-wider">
+                {editNoteType === "note" ? "Isi Catatan" : "Isi & Rincian Task"}
+              </label>
+              <textarea
+                rows={6}
+                value={editContent}
+                onChange={(e) => setEditContent(e.target.value)}
+                placeholder="• Rincian catatan..."
+                className="w-full p-4 rounded-2xl bg-white border border-stone-border text-charcoal text-sm leading-relaxed font-medium focus:outline-none focus:ring-2 focus:ring-charcoal/25 shadow-sm"
+              />
+            </div>
+
+            {/* 3. Edit Division / Category (Vertical 2-Column Grid) */}
             <div className="space-y-1.5">
               <label className="block text-xs font-extrabold text-charcoal/80 uppercase tracking-wider">
                 Divisi Kategori
@@ -652,101 +765,90 @@ export function NoteDetailDrawer({
               </div>
             </div>
 
-            {/* 3. Edit Due Date & Quick Presets */}
-            <div className="p-3.5 rounded-2xl bg-white border border-stone-border/80 space-y-2.5 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-extrabold text-charcoal/80 uppercase tracking-wider flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-olive" />
-                  <span>Tenggat Waktu (Pengingat)</span>
-                </label>
-                {editDueDateStr && (
-                  <button
-                    type="button"
-                    onClick={() => setEditDueDateStr("")}
-                    className="text-[11px] font-bold text-red-600 hover:text-red-700"
-                  >
-                    Hapus Tenggat
-                  </button>
-                )}
-              </div>
+            {/* 4. Task-Only Fields: Due Date & Priority */}
+            {editNoteType === "task" && (
+              <>
+                <div className="p-3.5 rounded-2xl bg-white border border-stone-border/80 space-y-2.5 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-extrabold text-charcoal/80 uppercase tracking-wider flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-olive" />
+                      <span>Tenggat Waktu (Pengingat)</span>
+                    </label>
+                    {editDueDateStr && (
+                      <button
+                        type="button"
+                        onClick={() => setEditDueDateStr("")}
+                        className="text-[11px] font-bold text-red-600 hover:text-red-700"
+                      >
+                        Hapus Tenggat
+                      </button>
+                    )}
+                  </div>
 
-              <input
-                type="datetime-local"
-                value={editDueDateStr}
-                onChange={(e) => setEditDueDateStr(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-stone-light border border-stone-border text-charcoal text-xs font-bold focus:outline-none focus:ring-2 focus:ring-charcoal/25"
-              />
+                  <input
+                    type="datetime-local"
+                    value={editDueDateStr}
+                    onChange={(e) => setEditDueDateStr(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-stone-light border border-stone-border text-charcoal text-xs font-bold focus:outline-none focus:ring-2 focus:ring-charcoal/25"
+                  />
 
-              {/* Quick Reschedule Chips */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => applyQuickDuePreset("plus2h")}
-                  className="px-2.5 py-1 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal text-[11px] font-bold transition-colors"
-                >
-                  +2 Jam
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyQuickDuePreset("tomorrow8")}
-                  className="px-2.5 py-1 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal text-[11px] font-bold transition-colors"
-                >
-                  Besok 08:00
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyQuickDuePreset("dayAfter8")}
-                  className="px-2.5 py-1 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal text-[11px] font-bold transition-colors"
-                >
-                  Lusa 08:00
-                </button>
-              </div>
-            </div>
+                  {/* Quick Reschedule Chips */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => applyQuickDuePreset("plus2h")}
+                      className="px-2.5 py-1 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal text-[11px] font-bold transition-colors"
+                    >
+                      +2 Jam
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyQuickDuePreset("tomorrow8")}
+                      className="px-2.5 py-1 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal text-[11px] font-bold transition-colors"
+                    >
+                      Besok 08:00
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyQuickDuePreset("dayAfter8")}
+                      className="px-2.5 py-1 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal text-[11px] font-bold transition-colors"
+                    >
+                      Lusa 08:00
+                    </button>
+                  </div>
+                </div>
 
-            {/* 4. Edit Priority */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-extrabold text-charcoal/80 uppercase tracking-wider">
-                Tingkat Prioritas
-              </label>
-              <div className="grid grid-cols-2 gap-1.5 bg-stone-surface p-1 rounded-2xl">
-                <button
-                  type="button"
-                  onClick={() => setEditPriority("normal")}
-                  className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                    editPriority === "normal"
-                      ? "bg-white text-charcoal shadow-sm"
-                      : "text-charcoal/65"
-                  }`}
-                >
-                  Biasa
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditPriority("high")}
-                  className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                    editPriority === "high"
-                      ? "bg-red-600 text-white shadow-sm"
-                      : "text-charcoal/65"
-                  }`}
-                >
-                  Penting / Urgent
-                </button>
-              </div>
-            </div>
-
-            {/* 5. Edit Content */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-extrabold text-charcoal/80 uppercase tracking-wider">
-                Isi & Rincian Catatan
-              </label>
-              <textarea
-                rows={6}
-                value={editContent}
-                onChange={(e) => setEditContent(e.target.value)}
-                placeholder="• Rincian instruksi, parameter mesin, atau jumlah..."
-                className="w-full p-4 rounded-2xl bg-white border border-stone-border text-charcoal text-sm leading-relaxed font-medium focus:outline-none focus:ring-2 focus:ring-charcoal/25 shadow-2xs"
-              />
-            </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-extrabold text-charcoal/80 uppercase tracking-wider">
+                    Tingkat Prioritas
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5 bg-stone-surface p-1 rounded-2xl">
+                    <button
+                      type="button"
+                      onClick={() => setEditPriority("normal")}
+                      className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                        editPriority === "normal"
+                          ? "bg-white text-charcoal shadow-sm"
+                          : "text-charcoal/65"
+                      }`}
+                    >
+                      Biasa
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditPriority("high")}
+                      className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                        editPriority === "high"
+                          ? "bg-red-600 text-white shadow-sm"
+                          : "text-charcoal/65"
+                      }`}
+                    >
+                      Penting / Urgent
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         ) : (
           /* ================= VIEW NOTE DETAILS ================= */
@@ -770,100 +872,104 @@ export function NoteDetailDrawer({
                   Dibuat {formatDateTime(note.createdAt)}
                 </span>
 
-                <button
-                  type="button"
-                  onClick={handleEnterEditMode}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition-colors active:scale-95 ${
-                    note.dueDate
-                      ? "bg-lime/50 text-charcoal border border-charcoal/15"
-                      : "bg-stone-surface/75 text-charcoal/70 hover:bg-stone-surface"
-                  }`}
-                  title="Ketuk untuk mengubah tenggat waktu"
-                >
-                  <Calendar className="w-3 h-3" />
-                  <span>
-                    {note.dueDate
-                      ? `Tenggat: ${formatDateTime(note.dueDate)}`
-                      : "+ Atur Tenggat Waktu"}
-                  </span>
-                  <Pencil className="w-2.5 h-2.5 opacity-65 ml-0.5" />
-                </button>
+                {note.noteType !== "note" && (
+                  <button
+                    type="button"
+                    onClick={handleEnterEditMode}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition-colors active:scale-95 ${
+                      note.dueDate
+                        ? "bg-lime/50 text-charcoal border border-charcoal/15"
+                        : "bg-stone-surface/75 text-charcoal/70 hover:bg-stone-surface"
+                    }`}
+                    title="Ketuk untuk mengubah tenggat waktu"
+                  >
+                    <Calendar className="w-3 h-3" />
+                    <span>
+                      {note.dueDate
+                        ? `Tenggat: ${formatDateTime(note.dueDate)}`
+                        : "+ Atur Tenggat Waktu"}
+                    </span>
+                    <Pencil className="w-2.5 h-2.5 opacity-65 ml-0.5" />
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Status Switcher & Progress Slider */}
-            <div className="p-4 rounded-2xl bg-white border border-stone-border/70 space-y-3.5 shadow-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-charcoal/70 uppercase tracking-wide">
-                  Status Pekerjaan
-                </span>
-                <span className="text-xs font-extrabold text-charcoal tabular-nums">
-                  {note.progress}% Selesai
-                </span>
-              </div>
+            {/* Status Switcher & Progress Slider (Task Only) */}
+            {note.noteType !== "note" && (
+              <div className="p-4 rounded-2xl bg-white border border-stone-border/70 space-y-3.5 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-charcoal/70 uppercase tracking-wide">
+                    Status Pekerjaan
+                  </span>
+                  <span className="text-xs font-extrabold text-charcoal tabular-nums">
+                    {note.progress}% Selesai
+                  </span>
+                </div>
 
-              {/* Status Pills */}
-              <div className="grid grid-cols-3 gap-1.5 bg-stone-surface p-1 rounded-2xl">
-                <button
-                  type="button"
-                  onClick={() => updateStatus("open")}
-                  className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                    note.status === "open"
-                      ? "bg-white text-charcoal shadow-sm"
-                      : "text-charcoal/60"
-                  }`}
-                >
-                  Belum Selesai
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateStatus("in_progress")}
-                  className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                    note.status === "in_progress"
-                      ? "bg-lime text-charcoal shadow-sm"
-                      : "text-charcoal/60"
-                  }`}
-                >
-                  Proses
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateStatus("done")}
-                  className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                    note.status === "done"
-                      ? "bg-olive text-white shadow-sm"
-                      : "text-charcoal/60"
-                  }`}
-                >
-                  Selesai
-                </button>
-              </div>
+                {/* Status Pills */}
+                <div className="grid grid-cols-3 gap-1.5 bg-stone-surface p-1 rounded-2xl">
+                  <button
+                    type="button"
+                    onClick={() => updateStatus("open")}
+                    className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                      note.status === "open"
+                        ? "bg-white text-charcoal shadow-sm"
+                        : "text-charcoal/60"
+                    }`}
+                  >
+                    Belum Selesai
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateStatus("in_progress")}
+                    className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                      note.status === "in_progress"
+                        ? "bg-lime text-charcoal shadow-sm"
+                        : "text-charcoal/60"
+                    }`}
+                  >
+                    Proses
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateStatus("done")}
+                    className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                      note.status === "done"
+                        ? "bg-olive text-white shadow-sm"
+                        : "text-charcoal/60"
+                    }`}
+                  >
+                    Selesai
+                  </button>
+                </div>
 
-              {/* Progress Range Slider */}
-              <div className="space-y-1 pt-1">
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={note.progress}
-                  onChange={(e) => updateProgress(Number(e.target.value))}
-                  className="w-full accent-charcoal cursor-pointer"
-                />
-                <div className="w-full bg-stone-surface h-2 rounded-full overflow-hidden">
-                  <div
-                    className="h-full progress-diagonal-stripes rounded-full"
-                    style={{ width: `${note.progress}%` }}
+                {/* Progress Range Slider */}
+                <div className="space-y-1 pt-1">
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={note.progress}
+                    onChange={(e) => updateProgress(Number(e.target.value))}
+                    className="w-full accent-charcoal cursor-pointer"
                   />
+                  <div className="w-full bg-stone-surface h-2 rounded-full overflow-hidden">
+                    <div
+                      className="h-full progress-diagonal-stripes rounded-full"
+                      style={{ width: `${note.progress}%` }}
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Formatted Content Card */}
             <div className="p-4 rounded-2xl bg-white border border-stone-border/70 space-y-2 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-charcoal/70 uppercase tracking-wider">
-                  Instruksi & Log Lapangan
+                  {note.noteType === "note" ? "Isi Catatan" : "Instruksi & Log Lapangan"}
                 </span>
                 <button
                   type="button"

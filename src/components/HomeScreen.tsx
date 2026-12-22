@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Bell,
   Settings,
@@ -14,6 +14,8 @@ import {
   Search,
   LayoutGrid,
   Pencil,
+  FileText,
+  BellRing,
 } from "lucide-react";
 import { DynamicIcon } from "./DynamicIcon";
 import { getContrastTextClass } from "@/lib/colorContrast";
@@ -58,6 +60,7 @@ export function HomeScreen({
   hasTopBanner = false,
 }: HomeScreenProps) {
   const activeTasksRef = useRef<HTMLDivElement | null>(null);
+  const [typeFilter, setTypeFilter] = useState<"all" | "task" | "note">("all");
 
   // Separate unfinished (belum selesai) vs completed (sudah selesai), filtered instantaneously by searchQuery
   const searchedNotes = useMemo(() => {
@@ -72,6 +75,7 @@ export function HomeScreen({
     );
   }, [notes, searchQuery]);
 
+  // All non-done items displayed on Beranda (both actionable tasks & plain notes)
   const unfinishedNotes = useMemo(
     () => searchedNotes.filter((n) => n.status !== "done"),
     [searchedNotes]
@@ -82,7 +86,7 @@ export function HomeScreen({
     [searchedNotes]
   );
 
-  // Per-division unfinished note counts across ALL unfinished notes (never resets to 0 when filtering)
+  // Per-division active counts across ALL non-done items (never resets to 0 when filtering)
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {};
     for (const n of unfinishedNotes) {
@@ -93,22 +97,45 @@ export function HomeScreen({
     return map;
   }, [unfinishedNotes]);
 
-  const filteredNotes = useMemo(() => {
+  const divisionFilteredNotes = useMemo(() => {
     if (selectedCategoryId === "all") return unfinishedNotes;
     return unfinishedNotes.filter((n) => n.categoryId === selectedCategoryId);
   }, [unfinishedNotes, selectedCategoryId]);
+
+  const divisionTasks = useMemo(
+    () => divisionFilteredNotes.filter((n) => n.noteType !== "note"),
+    [divisionFilteredNotes]
+  );
+
+  const divisionPlainNotes = useMemo(
+    () => divisionFilteredNotes.filter((n) => n.noteType === "note"),
+    [divisionFilteredNotes]
+  );
+
+  const filteredNotes = useMemo(() => {
+    if (typeFilter === "task") return divisionTasks;
+    if (typeFilter === "note") return divisionPlainNotes;
+    return divisionFilteredNotes;
+  }, [divisionFilteredNotes, divisionTasks, divisionPlainNotes, typeFilter]);
 
   const selectedCategory = useMemo(
     () => categories.find((c) => c.id === selectedCategoryId) || null,
     [categories, selectedCategoryId]
   );
 
-  // Stats
-  const totalActiveNotesCount = unfinishedNotes.length;
-  const activeNotesCount = filteredNotes.length;
-  const highPriorityNotes = filteredNotes.filter((n) => n.priority === "high");
+  // Actionable task stats (excludes plain "Catatan" memos so task counters stay accurate)
+  const totalActiveNotesCount = useMemo(
+    () => unfinishedNotes.filter((n) => n.noteType !== "note").length,
+    [unfinishedNotes]
+  );
+  const activeNotesCount = divisionTasks.length;
+  const highPriorityNotes = divisionTasks.filter((n) => n.priority === "high");
   const carouselNotes =
-    highPriorityNotes.length > 0 ? highPriorityNotes : filteredNotes.slice(0, 5);
+    typeFilter === "note"
+      ? []
+      : highPriorityNotes.length > 0
+      ? highPriorityNotes
+      : divisionTasks.slice(0, 5);
 
   const scrollToActiveTasks = () => {
     activeTasksRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -509,13 +536,13 @@ export function HomeScreen({
         </section>
       )}
 
-      {/* Unfinished Notes Feed */}
+      {/* Active Tasks & Saved Notes Feed */}
       <section ref={activeTasksRef} className="px-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-extrabold text-charcoal/80 uppercase tracking-wider truncate">
             {selectedCategory
-              ? `Belum Selesai · ${selectedCategory.name} (${filteredNotes.length})`
-              : `Tugas Belum Selesai (${filteredNotes.length})`}
+              ? `${selectedCategory.name} (${filteredNotes.length})`
+              : `Daftar Aktif & Catatan (${filteredNotes.length})`}
           </h3>
           {selectedCategory && (
             <button
@@ -528,9 +555,78 @@ export function HomeScreen({
           )}
         </div>
 
+        {/* Quick Filter by Note Type: Semua vs Task/Reminder vs Catatan Biasa */}
+        <div className="grid grid-cols-3 gap-1.5 bg-stone-surface/80 p-1 rounded-2xl">
+          <button
+            type="button"
+            onClick={() => setTypeFilter("all")}
+            className={`py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all ${
+              typeFilter === "all"
+                ? "bg-charcoal text-white shadow-sm"
+                : "text-charcoal/65 hover:text-charcoal"
+            }`}
+          >
+            <span>Semua</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[9.5px] tabular-nums ${
+                typeFilter === "all"
+                  ? "bg-lime text-charcoal font-black"
+                  : "bg-white/80 text-charcoal/70"
+              }`}
+            >
+              {divisionFilteredNotes.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTypeFilter("task")}
+            className={`py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all ${
+              typeFilter === "task"
+                ? "bg-olive text-white shadow-sm"
+                : "text-charcoal/65 hover:text-charcoal"
+            }`}
+          >
+            <BellRing className="w-3 h-3 flex-shrink-0" />
+            <span>Task</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[9.5px] tabular-nums ${
+                typeFilter === "task"
+                  ? "bg-lime text-charcoal font-black"
+                  : "bg-white/80 text-charcoal/70"
+              }`}
+            >
+              {divisionTasks.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTypeFilter("note")}
+            className={`py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all ${
+              typeFilter === "note"
+                ? "bg-charcoal text-white shadow-sm"
+                : "text-charcoal/65 hover:text-charcoal"
+            }`}
+          >
+            <FileText className="w-3 h-3 flex-shrink-0" />
+            <span>Catatan</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[9.5px] tabular-nums ${
+                typeFilter === "note"
+                  ? "bg-lime text-charcoal font-black"
+                  : "bg-white/80 text-charcoal/70"
+              }`}
+            >
+              {divisionPlainNotes.length}
+            </span>
+          </button>
+        </div>
+
         {filteredNotes.length > 0 ? (
           <div className="space-y-3">
             {filteredNotes.map((note) => {
+              const isPlainNote = note.noteType === "note";
               const badgeTextClass = getContrastTextClass(note.categoryColor);
               return (
                 <div
@@ -538,21 +634,30 @@ export function HomeScreen({
                   onClick={() => onSelectNote(note.id)}
                   className="p-4 rounded-[26px] bg-white border border-stone-border/60 hover:border-charcoal/40 transition-all cursor-pointer shadow-sm active:scale-[0.99] flex items-start gap-3.5"
                 >
-                  {/* Quick-check toggle -> Completes & moves to Halaman Selesai */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleNoteStatus(note);
-                    }}
-                    className="mt-0.5 text-charcoal/40 hover:text-olive transition-colors flex-shrink-0 active:scale-90"
-                    title="Tandai selesai & pindahkan ke halaman Selesai"
-                  >
-                    <Circle className="w-5 h-5 text-stone-border hover:text-olive" />
-                  </button>
+                  {/* Left Indicator: Plain Note Icon vs Actionable Task Check Circle */}
+                  {isPlainNote ? (
+                    <div
+                      className="mt-0.5 w-6 h-6 rounded-lg bg-stone-surface text-charcoal/80 flex items-center justify-center flex-shrink-0"
+                      title="Catatan Biasa (Tanpa Tenggat)"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleNoteStatus(note);
+                      }}
+                      className="mt-0.5 text-charcoal/40 hover:text-olive transition-colors flex-shrink-0 active:scale-90"
+                      title="Tandai selesai & pindahkan ke halaman Selesai"
+                    >
+                      <Circle className="w-5 h-5 text-stone-border hover:text-olive" />
+                    </button>
+                  )}
 
                   <div className="flex-1 space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold border border-charcoal/10 ${badgeTextClass}`}
                         style={{ backgroundColor: note.categoryColor || "#E4F65B" }}
@@ -560,7 +665,17 @@ export function HomeScreen({
                         {note.categoryName || "Umum"}
                       </span>
 
-                      {note.priority === "high" && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          isPlainNote
+                            ? "bg-stone-surface text-charcoal/75"
+                            : "bg-olive/10 text-olive"
+                        }`}
+                      >
+                        {isPlainNote ? "Catatan" : "Task"}
+                      </span>
+
+                      {!isPlainNote && note.priority === "high" && (
                         <span className="px-1.5 py-0.2 rounded-full bg-red-100 text-red-800 text-[10px] font-bold">
                           Urgent
                         </span>
@@ -584,9 +699,9 @@ export function HomeScreen({
                       {(note.updatesCount || 0) > 0 && (
                         <span>+{note.updatesCount} update</span>
                       )}
-                      {note.dueDate && (
-                        <span className="flex items-center gap-1 font-semibold text-charcoal/70">
-                          <Calendar className="w-3 h-3" />
+                      {!isPlainNote && note.dueDate && (
+                        <span className="flex items-center gap-1 font-semibold text-charcoal/75">
+                          <Calendar className="w-3 h-3 text-olive" />
                           {new Date(note.dueDate).toLocaleDateString("id-ID", {
                             day: "numeric",
                             month: "short",
@@ -596,7 +711,7 @@ export function HomeScreen({
                         </span>
                       )}
                       <div className="ml-auto flex items-center gap-2">
-                        {note.progress > 0 && (
+                        {!isPlainNote && note.progress > 0 && (
                           <span className="tabular-nums font-bold text-charcoal/70">
                             {note.progress}%
                           </span>
@@ -608,7 +723,7 @@ export function HomeScreen({
                             onEditNote(note.id);
                           }}
                           className="px-2 py-0.5 rounded-full bg-stone-surface/80 hover:bg-stone-surface text-charcoal text-[10.5px] font-bold flex items-center gap-1 transition-colors active:scale-95"
-                          title="Edit Catatan, Divisi, atau Tenggat Waktu"
+                          title="Edit Catatan"
                         >
                           <Pencil className="w-2.5 h-2.5" />
                           <span>Edit</span>
@@ -623,18 +738,22 @@ export function HomeScreen({
         ) : (
           <div className="p-8 rounded-[28px] bg-white border border-dashed border-stone-border text-center space-y-2.5">
             <p className="text-sm font-bold text-charcoal">
-              {selectedCategory
-                ? `Tidak ada tugas belum selesai di divisi ${selectedCategory.name}`
+              {typeFilter === "note"
+                ? "Belum ada catatan biasa tersimpan"
+                : selectedCategory
+                ? `Tidak ada item di divisi ${selectedCategory.name}`
                 : completedNotesCount > 0
-                ? "Semua tugas operasional telah selesai!"
-                : "Belum ada catatan operasional"}
+                ? "Semua task operasional telah selesai!"
+                : "Belum ada catatan atau task"}
             </p>
             <p className="text-xs text-charcoal/60 max-w-xs mx-auto leading-relaxed">
-              {completedNotesCount > 0
-                ? "Pekerjaan aktif saat ini sudah tuntas. Anda dapat melihat riwayat tugas selesai atau merekam laporan baru."
-                : "Tekan tombol mikrofon di bawah untuk merekam laporan shift, mesin, atau stok."}
+              {typeFilter === "note"
+                ? "Tekan tombol Catat di bawah lalu pilih Catatan Biasa untuk menyimpan judul & isi catatan tanpa tenggat."
+                : completedNotesCount > 0
+                ? "Pekerjaan aktif saat ini sudah tuntas. Anda dapat melihat riwayat tugas selesai atau membuat catatan baru."
+                : "Tekan tombol mikrofon di bawah untuk merekam catatan atau task lapangan."}
             </p>
-            {completedNotesCount > 0 && (
+            {typeFilter !== "note" && completedNotesCount > 0 && (
               <button
                 type="button"
                 onClick={onOpenCompletedPage}

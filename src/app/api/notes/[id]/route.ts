@@ -18,6 +18,7 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
       .select({
         id: notes.id,
         categoryId: notes.categoryId,
+        noteType: notes.noteType,
         title: notes.title,
         rawTranscript: notes.rawTranscript,
         formattedContent: notes.formattedContent,
@@ -72,6 +73,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     const allowedFields = [
       "title",
       "categoryId",
+      "noteType",
       "formattedContent",
       "rawTranscript",
       "status",
@@ -87,7 +89,9 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 
     for (const field of allowedFields) {
       if (body[field] !== undefined) {
-        if (field === "dueDate") {
+        if (field === "noteType") {
+          updateData.noteType = body.noteType === "note" ? "note" : "task";
+        } else if (field === "dueDate") {
           const parsedDue = body.dueDate ? Number(body.dueDate) : null;
           updateData.dueDate = parsedDue && !Number.isNaN(parsedDue) ? parsedDue : null;
           if (body.reminderSent === undefined) {
@@ -119,6 +123,15 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
           updateData[field] = body[field];
         }
       }
+    }
+
+    // When converted to a plain note ("Catatan"), clear task-only deadline & progress
+    if (updateData.noteType === "note") {
+      updateData.dueDate = null;
+      updateData.priority = "normal";
+      updateData.status = "open";
+      updateData.progress = 0;
+      updateData.reminderSent = 0;
     }
 
     await db.update(notes).set(updateData).where(eq(notes.id, id));

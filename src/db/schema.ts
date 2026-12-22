@@ -21,6 +21,7 @@ export const notes = sqliteTable(
   {
     id: text("id").primaryKey(),
     categoryId: text("category_id").references(() => categories.id, { onDelete: "set null" }),
+    noteType: text("note_type", { enum: ["note", "task"] }).notNull().default("task"),
     title: text("title").notNull(),
     rawTranscript: text("raw_transcript"),
     formattedContent: text("formatted_content").notNull(),
@@ -34,6 +35,7 @@ export const notes = sqliteTable(
   },
   (table) => [
     index("notes_status_idx").on(table.status),
+    index("notes_type_idx").on(table.noteType),
     index("notes_due_date_idx").on(table.dueDate),
     index("notes_category_idx").on(table.categoryId),
     index("notes_updated_at_idx").on(table.updatedAt),

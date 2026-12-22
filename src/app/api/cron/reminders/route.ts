@@ -43,6 +43,7 @@ async function dispatchDueReminders() {
     .from(notes)
     .where(
       and(
+        ne(notes.noteType, "note"),
         ne(notes.status, "done"),
         eq(notes.reminderSent, 0),
         isNotNull(notes.dueDate),

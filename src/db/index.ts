@@ -51,16 +51,36 @@ export async function ensureSchema() {
 
   const c = getClient();
 
-  // Fast-path: 1 lightweight query when schema & categories already exist
+  // Fast-path: 1 lightweight query when schema, note_type column & categories already exist
   let needsInitOrSeed = false;
   try {
     const catCheck = await c.execute("SELECT COUNT(*) as count FROM categories;");
     const count = Number(catCheck.rows[0]?.count ?? 0);
     if (count > 0) {
-      isSchemaEnsured = true;
-      return;
+      try {
+        await c.execute("SELECT note_type FROM notes LIMIT 1;");
+      } catch (colErr: unknown) {
+        const colMsg = colErr instanceof Error ? colErr.message : String(colErr);
+        if (/no such column/i.test(colMsg)) {
+          await c.execute(
+            "ALTER TABLE notes ADD COLUMN note_type TEXT NOT NULL DEFAULT 'task';"
+          );
+          await c.execute(
+            "CREATE INDEX IF NOT EXISTS notes_type_idx ON notes(note_type);"
+          );
+        } else if (/no such table/i.test(colMsg)) {
+          needsInitOrSeed = true;
+        } else {
+          throw colErr;
+        }
+      }
+      if (!needsInitOrSeed) {
+        isSchemaEnsured = true;
+        return;
+      }
+    } else {
+      needsInitOrSeed = true;
     }
-    needsInitOrSeed = true;
   } catch (checkErr: unknown) {
     const msg = checkErr instanceof Error ? checkErr.message : String(checkErr);
     if (/no such table/i.test(msg)) {
@@ -87,6 +107,7 @@ export async function ensureSchema() {
       `CREATE TABLE IF NOT EXISTS notes (
         id TEXT PRIMARY KEY,
         category_id TEXT REFERENCES categories(id) ON DELETE SET NULL,
+        note_type TEXT NOT NULL DEFAULT 'task',
         title TEXT NOT NULL,
         raw_transcript TEXT,
         formatted_content TEXT NOT NULL,
@@ -114,6 +135,7 @@ export async function ensureSchema() {
         created_at INTEGER NOT NULL
       );`,
       `CREATE INDEX IF NOT EXISTS notes_status_idx ON notes(status);`,
+      `CREATE INDEX IF NOT EXISTS notes_type_idx ON notes(note_type);`,
       `CREATE INDEX IF NOT EXISTS notes_due_date_idx ON notes(due_date);`,
       `CREATE INDEX IF NOT EXISTS notes_category_idx ON notes(category_id);`,
       `CREATE INDEX IF NOT EXISTS note_updates_note_id_idx ON note_updates(note_id);`,

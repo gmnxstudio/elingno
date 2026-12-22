@@ -51,7 +51,7 @@ export function FloatingActionDock({
 
   return (
     <div className="fixed safe-bottom-dock inset-x-0 z-40 flex items-center justify-center px-3 pointer-events-none">
-      <div className="pointer-events-auto flex items-center gap-1.5 px-2 py-1.5 rounded-full bg-[#E5E4DE]/92 backdrop-blur-md border border-white/60 shadow-tactileElevated max-w-full">
+      <div className="pointer-events-auto flex items-center gap-1.5 px-2 py-1.5 rounded-full bg-[#E5E4DE]/90 backdrop-blur-md border border-white/60 shadow-tactileElevated max-w-full">
         {/* Tab 1: Home / Belum Selesai */}
         <button
           type="button"
@@ -70,7 +70,7 @@ export function FloatingActionDock({
                 className={`ml-1 px-1.5 py-0.2 rounded-full text-[9.5px] font-black tabular-nums leading-tight ${
                   activeTab === "home"
                     ? "bg-charcoal text-lime"
-                    : "bg-charcoal/12 text-charcoal"
+                    : "bg-charcoal/15 text-charcoal"
                 }`}
               >
                 {activeCount}

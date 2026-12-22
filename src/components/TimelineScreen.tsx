@@ -228,21 +228,25 @@ export function TimelineScreen({
                             </span>
 
                             <div className="flex items-center gap-1.5">
-                              {note.priority === "high" && (
+                              {note.noteType !== "note" && note.priority === "high" && (
                                 <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-[10px] font-extrabold uppercase">
                                   High
                                 </span>
                               )}
                               <span
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  isCompleted
+                                  note.noteType === "note"
+                                    ? "bg-stone-surface text-charcoal/80"
+                                    : isCompleted
                                     ? "bg-olive text-white"
                                     : note.status === "in_progress"
                                     ? "bg-lime text-charcoal"
                                     : "bg-stone-surface text-charcoal/80"
                                 }`}
                               >
-                                {isCompleted
+                                {note.noteType === "note"
+                                  ? "Catatan"
+                                  : isCompleted
                                   ? "Selesai"
                                   : note.status === "in_progress"
                                   ? "Proses"

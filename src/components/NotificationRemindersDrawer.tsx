@@ -227,12 +227,12 @@ export function NotificationRemindersDrawer({
     return `${Math.floor(diffHours / 24)}h lalu`;
   };
 
-  // Filter notes
+  // Filter notes (exclude plain non-reminder "note" items unless viewing update threads)
   const filteredNotes = notes.filter((n) => {
     if (filter === "due")
-      return n.dueDate && n.dueDate > 0 && n.status !== "done";
+      return n.noteType !== "note" && n.dueDate && n.dueDate > 0 && n.status !== "done";
     if (filter === "updates") return (n.updatesCount || 0) > 0;
-    return true;
+    return n.noteType !== "note" || (n.updatesCount || 0) > 0;
   });
 
   return (

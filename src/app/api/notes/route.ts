@@ -43,6 +43,7 @@ export async function GET(req: NextRequest) {
       .select({
         id: notes.id,
         categoryId: notes.categoryId,
+        noteType: notes.noteType,
         title: notes.title,
         rawTranscript: notes.rawTranscript,
         formattedContent: notes.formattedContent,
@@ -97,6 +98,7 @@ export async function POST(req: NextRequest) {
     const {
       title,
       categoryId,
+      noteType = "task",
       rawTranscript,
       formattedContent,
       status = "open",
@@ -104,6 +106,8 @@ export async function POST(req: NextRequest) {
       progress = 0,
       dueDate = null,
     } = body;
+
+    const cleanNoteType: "note" | "task" = noteType === "note" ? "note" : "task";
 
     const safeTitle =
       typeof title === "string" && title.trim().length > 0
@@ -131,16 +135,32 @@ export async function POST(req: NextRequest) {
     const id = crypto.randomUUID();
     const now = Date.now();
 
+    const parsedDue =
+      cleanNoteType === "task" && dueDate ? Number(dueDate) : null;
+
     const newNote = {
       id,
-      categoryId: categoryId || null,
+      categoryId:
+        typeof categoryId === "string" && categoryId.trim().length > 0
+          ? categoryId.trim()
+          : null,
+      noteType: cleanNoteType,
       title: safeTitle,
       rawTranscript: rawTranscript || null,
       formattedContent: safeFormattedContent,
-      status: (status as "open" | "in_progress" | "done") || "open",
-      priority: (priority as "normal" | "high") || "normal",
-      progress: Math.min(100, Math.max(0, Number(progress) || 0)),
-      dueDate: dueDate ? Number(dueDate) : null,
+      status:
+        cleanNoteType === "note"
+          ? ("open" as const)
+          : (status as "open" | "in_progress" | "done") || "open",
+      priority:
+        cleanNoteType === "note"
+          ? ("normal" as const)
+          : (priority as "normal" | "high") || "normal",
+      progress:
+        cleanNoteType === "note"
+          ? 0
+          : Math.min(100, Math.max(0, Number(progress) || 0)),
+      dueDate: parsedDue && !Number.isNaN(parsedDue) ? parsedDue : null,
       reminderSent: 0,
       createdAt: now,
       updatedAt: now,

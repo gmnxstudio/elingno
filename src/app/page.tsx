@@ -174,10 +174,11 @@ export default function Page() {
               body: JSON.stringify({
                 title: structured.title || "Catatan Sinkronisasi",
                 categoryId: structured.categoryId || null,
+                noteType: structured.noteType === "note" ? "note" : "task",
                 formattedContent: safeContent,
                 rawTranscript: structured.rawTranscript || null,
                 priority: structured.priority || "normal",
-                dueDate: dueMs,
+                dueDate: structured.noteType === "note" ? null : dueMs,
               }),
             });
             if (!saveRes.ok) {
@@ -234,13 +235,34 @@ export default function Page() {
     }
   };
 
+  // Quick delete note (e.g. swipe-right-to-delete on CompletedScreen)
+  const handleDeleteNote = async (noteId: string) => {
+    setNotes((prev) => prev.filter((n) => n.id !== noteId));
+    if (selectedNoteId === noteId) {
+      setSelectedNoteId(null);
+      setOpenNoteInEditMode(false);
+    }
+
+    try {
+      const res = await fetch(`/api/notes/${noteId}`, { method: "DELETE" });
+      if (!res.ok) {
+        loadNotes();
+      }
+    } catch (err) {
+      console.error("Delete note error:", err);
+      loadNotes();
+    }
+  };
+
   const handleOpenVoiceRecorder = (immediate = false) => {
     setImmediateRecording(immediate);
     setIsVoiceRecorderOpen(true);
   };
 
   const hasTopBanner = offlinePendingCount > 0 || Boolean(dbError);
-  const activeNotesTotal = notes.filter((n) => n.status !== "done").length;
+  const activeNotesTotal = notes.filter(
+    (n) => n.noteType !== "note" && n.status !== "done"
+  ).length;
   const completedNotesTotal = notes.filter((n) => n.status === "done").length;
 
   return (
@@ -298,6 +320,7 @@ export default function Page() {
             setSelectedNoteId(id);
           }}
           onToggleNoteStatus={handleToggleNoteStatus}
+          onDeleteNote={handleDeleteNote}
           onSwitchToActive={() => setActiveTab("home")}
           onOpenCategoriesManager={() => setIsCategoryManagerOpen(true)}
           onOpenNotifications={() => setIsNotificationsOpen(true)}
