@@ -16,6 +16,7 @@ import {
   Pencil,
   FileText,
   BellRing,
+  X,
 } from "lucide-react";
 import { DynamicIcon } from "./DynamicIcon";
 import { getContrastTextClass } from "@/lib/colorContrast";
@@ -62,10 +63,13 @@ export function HomeScreen({
   const activeTasksRef = useRef<HTMLDivElement | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | "task" | "note">("all");
 
-  // Separate unfinished (belum selesai) vs completed (sudah selesai), filtered instantaneously by searchQuery
-  const searchedNotes = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return notes;
+  const trimmedSearch = searchQuery.trim();
+  const isSearching = trimmedSearch.length > 0;
+
+  // Instant search matches across ALL notes (active tasks, plain notes, and completed tasks)
+  const searchResults = useMemo(() => {
+    const q = trimmedSearch.toLowerCase();
+    if (!q) return [];
     return notes.filter(
       (n) =>
         n.title.toLowerCase().includes(q) ||
@@ -73,17 +77,17 @@ export function HomeScreen({
         (n.rawTranscript && n.rawTranscript.toLowerCase().includes(q)) ||
         (n.categoryName && n.categoryName.toLowerCase().includes(q))
     );
-  }, [notes, searchQuery]);
+  }, [notes, trimmedSearch]);
 
   // All non-done items displayed on Beranda (both actionable tasks & plain notes)
   const unfinishedNotes = useMemo(
-    () => searchedNotes.filter((n) => n.status !== "done"),
-    [searchedNotes]
+    () => notes.filter((n) => n.status !== "done"),
+    [notes]
   );
 
   const completedNotesCount = useMemo(
-    () => searchedNotes.filter((n) => n.status === "done").length,
-    [searchedNotes]
+    () => notes.filter((n) => n.status === "done").length,
+    [notes]
   );
 
   // Per-division active counts across ALL non-done items (never resets to 0 when filtering)
@@ -258,16 +262,167 @@ export function HomeScreen({
           </button>
         </div>
 
-        {/* Search Input */}
-        <div className="relative">
-          <Search className="w-4 h-4 absolute left-3.5 top-3 text-charcoal/40" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Cari mesin, unit, sak, kg, nomor, atau divisi..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white/90 border border-stone-border text-xs font-medium text-charcoal outline-none focus:ring-2 focus:ring-charcoal/20 shadow-xs"
-          />
+        {/* Search Input + Instant Dropdown Results right below Search Bar */}
+        <div className="space-y-2.5">
+          <div className="relative">
+            <Search className="w-4 h-4 absolute left-3.5 top-3 text-charcoal/40 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Cari mesin, unit, sak, kg, nomor, atau divisi..."
+              className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-white border border-stone-border text-xs font-medium text-charcoal placeholder:text-charcoal/45 outline-none focus:ring-2 focus:ring-charcoal/25 shadow-xs"
+            />
+            {isSearching && (
+              <button
+                type="button"
+                onClick={() => onSearchChange("")}
+                aria-label="Hapus pencarian"
+                className="absolute right-2.5 top-2 w-6 h-6 rounded-full bg-stone-surface hover:bg-stone-border text-charcoal/70 hover:text-charcoal flex items-center justify-center transition-colors active:scale-90"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Instant Search Suggestions / Results (Directly under Search Bar, above Pilih Divisi) */}
+          {isSearching && (
+            <div className="p-3 rounded-[26px] bg-white border-2 border-charcoal/15 shadow-tactileCard space-y-2.5">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-charcoal/70 flex items-center gap-1.5">
+                  <Search className="w-3 h-3 text-olive" />
+                  <span>Hasil Pencarian ({searchResults.length})</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onSearchChange("")}
+                  className="text-[11px] font-extrabold text-olive hover:text-charcoal transition-colors"
+                >
+                  Tutup Hasil
+                </button>
+              </div>
+
+              {searchResults.length > 0 ? (
+                <div className="space-y-2 max-h-[54vh] overflow-y-auto">
+                  {searchResults.map((note) => {
+                    const isPlainNote = note.noteType === "note";
+                    const isDone = note.status === "done";
+                    const badgeTextClass = getContrastTextClass(note.categoryColor);
+
+                    return (
+                      <div
+                        key={note.id}
+                        onClick={() => onSelectNote(note.id)}
+                        className="p-3.5 rounded-[20px] bg-canvas/85 hover:bg-stone-light border border-stone-border/80 hover:border-charcoal/35 cursor-pointer transition-all active:scale-[0.99] flex items-start gap-3"
+                      >
+                        {isPlainNote ? (
+                          <div className="mt-0.5 w-6 h-6 rounded-lg bg-stone-surface text-charcoal/80 flex items-center justify-center flex-shrink-0">
+                            <FileText className="w-3.5 h-3.5" />
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleNoteStatus(note);
+                            }}
+                            className="mt-0.5 flex-shrink-0 active:scale-90 transition-transform"
+                            title={isDone ? "Buka kembali" : "Tandai selesai"}
+                          >
+                            {isDone ? (
+                              <CheckCircle2 className="w-5 h-5 text-olive fill-lime" />
+                            ) : (
+                              <Circle className="w-5 h-5 text-stone-border hover:text-olive" />
+                            )}
+                          </button>
+                        )}
+
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border border-charcoal/10 ${badgeTextClass}`}
+                              style={{
+                                backgroundColor: note.categoryColor || "#E4F65B",
+                              }}
+                            >
+                              {note.categoryName || "Umum"}
+                            </span>
+
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                isPlainNote
+                                  ? "bg-stone-surface text-charcoal/75"
+                                  : isDone
+                                  ? "bg-olive text-lime"
+                                  : "bg-olive/10 text-olive"
+                              }`}
+                            >
+                              {isPlainNote ? "Catatan" : isDone ? "Selesai" : "Task"}
+                            </span>
+
+                            {!isPlainNote && !isDone && note.priority === "high" && (
+                              <span className="px-1.5 py-0.2 rounded-full bg-red-100 text-red-800 text-[10px] font-bold">
+                                Urgent
+                              </span>
+                            )}
+
+                            <span className="text-[10.5px] text-charcoal/45 tabular-nums ml-auto">
+                              {formatShortTime(note.createdAt)}
+                            </span>
+                          </div>
+
+                          <h4 className="text-xs sm:text-sm font-extrabold text-charcoal leading-snug line-clamp-1">
+                            {note.title}
+                          </h4>
+
+                          <p className="text-[11.5px] text-charcoal/70 line-clamp-2 leading-relaxed">
+                            {note.formattedContent.replace(/[•\n]/g, " ")}
+                          </p>
+
+                          <div className="flex items-center justify-between pt-0.5">
+                            <span className="text-[10.5px] text-charcoal/50 font-semibold">
+                              {!isPlainNote && note.dueDate
+                                ? `Tenggat: ${new Date(note.dueDate).toLocaleDateString(
+                                    "id-ID",
+                                    {
+                                      day: "numeric",
+                                      month: "short",
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    }
+                                  )}`
+                                : "Ketuk untuk buka detail"}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onEditNote(note.id);
+                              }}
+                              className="px-2 py-0.5 rounded-full bg-white border border-stone-border text-charcoal text-[10px] font-bold flex items-center gap-1 hover:border-charcoal/40 active:scale-95"
+                            >
+                              <Pencil className="w-2.5 h-2.5" />
+                              <span>Edit</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-6 px-4 rounded-2xl bg-canvas/70 border border-dashed border-stone-border text-center space-y-1">
+                  <p className="text-xs font-extrabold text-charcoal">
+                    Catatan &quot;{trimmedSearch}&quot; tidak ditemukan
+                  </p>
+                  <p className="text-[11px] text-charcoal/55">
+                    Coba kata kunci lain seperti nama mesin, divisi, atau angka satuan.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </section>
 

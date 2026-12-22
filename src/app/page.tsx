@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { HomeScreen } from "@/components/HomeScreen";
 import { CompletedScreen } from "@/components/CompletedScreen";
 import { TimelineScreen } from "@/components/TimelineScreen";
@@ -10,6 +10,7 @@ import { NoteDetailDrawer } from "@/components/NoteDetailDrawer";
 import { CategoryManagerDrawer } from "@/components/CategoryManagerDrawer";
 import { NotificationRemindersDrawer } from "@/components/NotificationRemindersDrawer";
 import { MobileMicPermissionPrompt } from "@/components/MobileMicPermissionPrompt";
+import { TactileToast, type TactileToastData } from "@/components/TactileToast";
 import { getAudioFileExtension } from "@/lib/audioRecorder";
 import { getPendingAudioList, removePendingAudio, updateAudioStatus } from "@/lib/offlineQueue";
 import type { Category, Note } from "@/db/schema";
@@ -37,9 +38,29 @@ export default function Page() {
   const [isCategoryManagerOpen, setIsCategoryManagerOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
 
-  // Offline queue status
+  // Offline queue & global themed toast alert
   const [offlinePendingCount, setOfflinePendingCount] = useState<number>(0);
   const [dbError, setDbError] = useState<string | null>(null);
+  const [toast, setToast] = useState<TactileToastData | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback(
+    (variant: "edit" | "delete", title: string, message: string) => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+      setToast({
+        id: Date.now(),
+        variant,
+        title,
+        message,
+      });
+      toastTimerRef.current = setTimeout(() => {
+        setToast(null);
+      }, 3400);
+    },
+    []
+  );
 
   // Fetch categories
   const loadCategories = useCallback(async () => {
@@ -237,11 +258,20 @@ export default function Page() {
 
   // Quick delete note (e.g. swipe-right-to-delete on CompletedScreen)
   const handleDeleteNote = async (noteId: string) => {
+    const deletedItem = notes.find((n) => n.id === noteId);
     setNotes((prev) => prev.filter((n) => n.id !== noteId));
     if (selectedNoteId === noteId) {
       setSelectedNoteId(null);
       setOpenNoteInEditMode(false);
     }
+
+    showToast(
+      "delete",
+      "Catatan Dihapus",
+      deletedItem?.title
+        ? `"${deletedItem.title}" telah dihapus dari daftar.`
+        : "Catatan telah berhasil dihapus."
+    );
 
     try {
       const res = await fetch(`/api/notes/${noteId}`, { method: "DELETE" });
@@ -260,13 +290,11 @@ export default function Page() {
   };
 
   const hasTopBanner = offlinePendingCount > 0 || Boolean(dbError);
-  const activeNotesTotal = notes.filter(
-    (n) => n.noteType !== "note" && n.status !== "done"
-  ).length;
-  const completedNotesTotal = notes.filter((n) => n.status === "done").length;
 
   return (
     <main className="min-h-screen bg-canvas text-charcoal max-w-lg mx-auto relative overflow-hidden flex flex-col">
+      {/* Global Theme-Matched Tactile Alert Toast (Edit Save & Delete Notifications) */}
+      <TactileToast toast={toast} onDismiss={() => setToast(null)} />
       {/* Top Safe-Area Banner Container (if offline sync or DB notice active) */}
       {hasTopBanner && (
         <div className="safe-pt-banner space-y-2">
@@ -337,13 +365,11 @@ export default function Page() {
         />
       )}
 
-      {/* Floating Bottom Action Dock */}
+      {/* Minimalist Icon-Only Floating Bottom Action Dock */}
       <FloatingActionDock
         activeTab={activeTab}
         onChangeTab={setActiveTab}
         onOpenVoiceRecorder={handleOpenVoiceRecorder}
-        activeCount={activeNotesTotal}
-        completedCount={completedNotesTotal}
       />
 
       {/* Slide-up Voice / Manual Capture Sheet */}
@@ -374,6 +400,20 @@ export default function Page() {
           loadNotes();
           checkDueReminders();
         }}
+        onEditSaved={(noteTitle) =>
+          showToast(
+            "edit",
+            "Perubahan Tersimpan",
+            `"${noteTitle}" berhasil diperbarui.`
+          )
+        }
+        onNoteDeleted={(noteTitle) =>
+          showToast(
+            "delete",
+            "Catatan Dihapus",
+            `"${noteTitle}" telah dihapus permanen.`
+          )
+        }
       />
 
       {/* Category Manager Drawer */}

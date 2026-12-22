@@ -36,6 +36,8 @@ interface NoteDetailDrawerProps {
   initialEditMode?: boolean;
   onClose: () => void;
   onUpdated: () => void;
+  onEditSaved?: (noteTitle: string) => void;
+  onNoteDeleted?: (noteTitle: string) => void;
 }
 
 interface NoteWithDetails extends Note {
@@ -61,10 +63,14 @@ export function NoteDetailDrawer({
   initialEditMode = false,
   onClose,
   onUpdated,
+  onEditSaved,
+  onNoteDeleted,
 }: NoteDetailDrawerProps) {
   const [note, setNote] = useState<NoteWithDetails | null>(null);
   const [loading, setLoading] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeletingNote, setIsDeletingNote] = useState(false);
 
   // Edit mode state
   const [isEditing, setIsEditing] = useState(false);
@@ -100,6 +106,7 @@ export function NoteDetailDrawer({
     setVoiceErrorMsg(null);
     setEditErrorMsg(null);
     setJustSavedBanner(false);
+    setShowDeleteConfirm(false);
     if (noteId) {
       fetchNoteDetails(noteId, initialEditMode);
     } else {
@@ -224,6 +231,7 @@ export function NoteDetailDrawer({
       setIsEditing(false);
       setJustSavedBanner(true);
       setTimeout(() => setJustSavedBanner(false), 3000);
+      onEditSaved?.(trimmedTitle);
       onUpdated();
     } catch (err) {
       console.error("Failed to save note edit:", err);
@@ -362,16 +370,27 @@ export function NoteDetailDrawer({
     }
   };
 
-  const handleDeleteNote = async () => {
+  const handleDeleteNote = () => {
     if (!note) return;
-    if (confirm("Hapus catatan operasional ini secara permanen?")) {
-      try {
-        await fetch(`/api/notes/${note.id}`, { method: "DELETE" });
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDeleteNote = async () => {
+    if (!note || isDeletingNote) return;
+    const deletedTitle = note.title;
+    setIsDeletingNote(true);
+    try {
+      const res = await fetch(`/api/notes/${note.id}`, { method: "DELETE" });
+      if (res.ok) {
+        setShowDeleteConfirm(false);
+        onNoteDeleted?.(deletedTitle);
         onUpdated();
         onClose();
-      } catch (err) {
-        console.error("Delete note error:", err);
       }
+    } catch (err) {
+      console.error("Delete note error:", err);
+    } finally {
+      setIsDeletingNote(false);
     }
   };
 
@@ -598,7 +617,55 @@ export function NoteDetailDrawer({
           <div className="w-8 h-8 rounded-full border-2 border-charcoal border-t-lime animate-spin" />
         </div>
       ) : note ? (
-        isEditing ? (
+        <>
+          {/* Themed Tactile Delete Confirmation Card */}
+          {showDeleteConfirm && (
+            <div className="p-4 rounded-[24px] bg-charcoal text-white border border-lime/35 shadow-tactileCard space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-2xl bg-lime text-charcoal flex items-center justify-center flex-shrink-0">
+                  <Trash2 className="w-4 h-4 stroke-[2.5]" />
+                </div>
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-lime">
+                    Konfirmasi Hapus Catatan
+                  </p>
+                  <p className="text-xs text-white/85 leading-relaxed">
+                    Hapus <span className="font-bold text-white">&quot;{note.title}&quot;</span> secara permanen? Tindakan ini tidak dapat dibatalkan.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteConfirm(false)}
+                  disabled={isDeletingNote}
+                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmDeleteNote}
+                  disabled={isDeletingNote}
+                  className="px-4 py-2 rounded-xl bg-lime text-charcoal text-xs font-extrabold flex items-center gap-1.5 hover:bg-lime-dark active:scale-95 transition-all"
+                >
+                  {isDeletingNote ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Menghapus...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Ya, Hapus</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isEditing ? (
           /* ================= EDIT NOTE FORM ================= */
           <div className="space-y-4">
             {editErrorMsg && (
@@ -1054,7 +1121,8 @@ export function NoteDetailDrawer({
               )}
             </div>
           </>
-        )
+          )}
+        </>
       ) : null}
     </SwipeableBottomSheet>
   );
